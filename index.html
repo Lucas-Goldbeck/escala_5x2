@@ -1,77 +1,175 @@
 <!doctype html>
 <html lang="pt-BR">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#f5f7f9" />
-    <title>Jornadas e escalas | GCONT</title>
-    <link rel="stylesheet" href="styles.css" />
-  </head>
-  <body>
-    <a class="skip-link" href="#mainContent">Pular para o conteúdo</a>
-    <div class="app-shell">
-      <aside class="sidebar" aria-label="Navegação principal">
-        <div class="brand-lockup">
-          <div class="brand-name" data-brand-slot="official-logo">GCONT</div>
-          <div class="brand-product">Jornadas &amp; escalas</div>
-        </div>
-
-        <div class="environment-tag"><span class="environment-dot"></span>Demonstração</div>
-
-        <nav class="nav-list" id="mainNav">
-          <div class="nav-caption">GESTÃO</div>
-          <button class="nav-item active" data-page="dashboard"><span class="nav-icon">⌂</span><span>Painel inicial</span></button>
-          <button class="nav-item" data-page="companies"><span class="nav-icon">▤</span><span>Empresas</span></button>
-          <button class="nav-item" data-page="employees"><span class="nav-icon">♧</span><span>Empregados</span><span class="nav-count" id="navEmployeeCount">0</span></button>
-          <button class="nav-item" data-page="scenarios"><span class="nav-icon">▦</span><span>Cenários</span></button>
-
-          <div class="nav-caption nav-caption-spaced">ANÁLISE</div>
-          <button class="nav-item" data-page="schedule"><span class="nav-icon">▦</span><span>Editor de escala</span></button>
-          <button class="nav-item" data-page="analysis"><span class="nav-icon">⌁</span><span>Diagnóstico</span></button>
-          <button class="nav-item" data-page="sizing"><span class="nav-icon">◷</span><span>Dimensionamento</span></button>
-
-          <div class="nav-caption nav-caption-spaced">IMPLANTAÇÃO</div>
-          <button class="nav-item" data-page="checklist"><span class="nav-icon">☷</span><span>Checklist</span><span class="nav-count" id="navPendingCount">0</span></button>
-          <button class="nav-item" data-page="documents"><span class="nav-icon">▧</span><span>Documentos</span></button>
-        </nav>
-
-        <div class="sidebar-bottom">
-          <div class="sidebar-note"><span class="note-symbol">i</span><span>Dados fictícios.<br />Não use dados reais.</span></div>
-          <button class="nav-item nav-settings" data-page="settings"><span class="nav-icon">⚙</span><span>Parâmetros e auditoria</span></button>
-          <div class="sidebar-user">
-            <div class="avatar" aria-hidden="true">GC</div>
-            <div class="user-copy"><strong>Equipe GCONT</strong><span id="roleLabel">Perfil de demonstração</span></div>
-            <button class="icon-button small" data-action="open-role" aria-label="Trocar perfil de demonstração" title="Trocar perfil">⌄</button>
-          </div>
-        </div>
-      </aside>
-
-      <div class="main-column">
-        <header class="topbar">
-          <div class="breadcrumbs"><span>Módulo de planejamento</span><span class="crumb-divider">/</span><strong id="topbarTitle">Painel inicial</strong></div>
-          <div class="topbar-actions">
-            <label class="company-select-label" for="companySelect">Empresa</label>
-            <select id="companySelect" class="company-select" aria-label="Selecionar empresa"></select>
-            <span class="topbar-divider"></span>
-            <button class="help-button" data-action="open-info" aria-label="Sobre o ambiente de demonstração">?</button>
-          </div>
-        </header>
-
-        <main id="mainContent" tabindex="-1">
-          <div class="demo-banner" role="note">
-            <span class="banner-icon">!</span>
-            <div><strong>Ambiente de demonstração</strong><span>Dados fictícios salvos somente neste navegador. Não insira informações reais de empregados ou clientes.</span></div>
-            <button class="banner-link" data-action="open-info">Sobre este ambiente</button>
-          </div>
-          <div id="pageContent" aria-live="polite"></div>
-        </main>
-
-        <footer class="page-footer"><span>GCONT · Módulo de planejamento de jornadas</span><span>Resultados estimados para revisão da equipe responsável</span></footer>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#FAD32B">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'none'; media-src 'none'; object-src 'none'; base-uri 'none'">
+  <title>Simulador temporário de jornadas | GCONT</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" href="#inicio" aria-label="GCONT — Gestão Contábil Empresarial">
+        <span class="brand-full-slot">
+          <img class="brand-full brand-image" data-brand-image src="assets/gcont-full.png" alt="" width="1335" height="194">
+          <span class="brand-full-fallback" data-brand-fallback aria-hidden="true">GCONT<small>GESTÃO CONTÁBIL EMPRESARIAL</small></span>
+        </span>
+      </a>
+      <span class="client-tag">Simulador para clientes</span>
+    </div>
+  </header>
+  <main id="conteudo">
+    <section class="hero content-width" id="inicio">
+      <div class="hero-copy">
+        <p class="eyebrow"><span class="eyebrow-line"></span> GCONT · JORNADAS &amp; ESCALAS</p>
+        <h1>Teste uma jornada.<br><span>Compare uma escala.</span></h1>
+        <p class="hero-lead">Monte cenários de trabalho e veja como os dias, horários e folgas afetam a cobertura da operação.</p>
       </div>
+      <div class="hero-actions">
+        <div class="session-pill"><span class="session-dot"></span> Sessão temporária</div>
+        <button type="button" class="button button-outline" data-action="clear">Limpar simulação</button>
+      </div>
+    </section>
+    <section class="privacy-banner content-width" role="note" aria-labelledby="privacyTitle">
+      <span class="privacy-mark" aria-hidden="true">!</span>
+      <div>
+        <strong id="privacyTitle">Simulação temporária: nada é salvo ou enviado.</strong>
+        <p>Não informe nomes, documentos ou outros dados pessoais de empregados. Use apenas códigos temporários, como P01 ou EQUIPE-A.</p>
+      </div>
+    </section>
+    <nav class="flow-nav content-width" aria-label="Etapas da simulação">
+      <a href="#operacao"><span>1</span> Operação</a><i aria-hidden="true"></i>
+      <a href="#atual"><span>2</span> Escala atual</a><i aria-hidden="true"></i>
+      <a href="#proposta"><span>3</span> Nova escala</a><i aria-hidden="true"></i>
+      <a href="#resultado"><span>4</span> Comparação</a>
+    </nav>
+
+    <div class="content-width simulation-flow" id="simulador">
+      <section class="flow-card" id="operacao" aria-labelledby="operationTitle">
+        <header class="section-head">
+          <div class="step-number">01</div>
+          <div><p class="eyebrow">PONTO DE PARTIDA</p><h2 id="operationTitle">Parâmetros da operação</h2>
+            <p class="section-description">Informe somente o necessário para medir horários e cobertura desejada.</p></div>
+        </header>
+        <div class="section-body">
+          <fieldset class="field-group">
+            <legend>Dias de funcionamento</legend>
+            <div class="day-options" id="operatingDays">
+              <label class="day-chip"><input type="checkbox" data-operating-day="0"><span>Seg</span></label>
+              <label class="day-chip"><input type="checkbox" data-operating-day="1"><span>Ter</span></label>
+              <label class="day-chip"><input type="checkbox" data-operating-day="2"><span>Qua</span></label>
+              <label class="day-chip"><input type="checkbox" data-operating-day="3"><span>Qui</span></label>
+              <label class="day-chip"><input type="checkbox" data-operating-day="4"><span>Sex</span></label>
+              <label class="day-chip"><input type="checkbox" data-operating-day="5"><span>Sáb</span></label>
+              <label class="day-chip"><input type="checkbox" data-operating-day="6"><span>Dom</span></label>
+            </div>
+          </fieldset>
+          <div class="form-grid operation-grid">
+            <div class="field"><label for="openingTime">Abertura</label><input id="openingTime" type="time" autocomplete="off"></div>
+            <div class="field"><label for="closingTime">Fechamento</label><input id="closingTime" type="time" autocomplete="off">
+              <span class="field-hint">Se fechar após a meia-noite, informe o horário do dia seguinte.</span></div>
+            <div class="field"><label for="minimumCoverage">Meta padrão de cobertura (opcional)</label>
+              <input id="minimumCoverage" type="number" min="1" max="999" step="1" inputmode="numeric" placeholder="Ex.: 3" autocomplete="off">
+              <span class="field-hint">Pessoas simultâneas. Usada nas faixas sem meta específica.</span></div>
+            <div class="field"><label for="referenceHours">Jornada semanal de referência (opcional)</label>
+              <input id="referenceHours" type="number" min="1" max="168" step="0.5" inputmode="decimal" placeholder="Horas informadas" autocomplete="off">
+              <span class="field-hint">Comparação descritiva, não um limite legal.</span></div>
+            <div class="field"><label for="cycleWeeks">Ciclo da escala</label>
+              <select id="cycleWeeks"><option value="">Escolha um ciclo</option><option value="1">1 semana</option><option value="2">2 semanas</option><option value="4">4 semanas (ciclo mensal aproximado)</option></select></div>
+          </div>
+          <section class="coverage-targets" aria-labelledby="coverageTargetsTitle">
+            <div class="coverage-targets-head"><div><h3 id="coverageTargetsTitle">Meta mínima por faixa</h3>
+              <p>Defina valores por dia e horário. Células vazias usam a meta padrão acima. A meta se repete nas semanas do ciclo.</p></div></div>
+            <div id="coverageTargets" class="coverage-target-container">
+              <div class="coverage-target-empty">Selecione os dias e informe a abertura e o fechamento para montar a grade.</div>
+            </div>
+          </section>
+          <p class="inline-note">Dias apresentados de segunda a domingo. Quatro semanas são um ciclo recorrente, não um calendário de datas reais.</p>
+        </div>
+      </section>
+
+      <section class="flow-card" id="atual" aria-labelledby="currentTitle">
+        <header class="section-head section-head-spread">
+          <div class="section-heading-with-step"><div class="step-number">02</div><div>
+            <p class="eyebrow">REFERÊNCIA</p><h2 id="currentTitle">Escala atual</h2>
+            <p class="section-description">Crie uma linha por pessoa com código temporário. Não use nomes ou matrículas reais.</p>
+          </div></div>
+          <button type="button" class="button button-dark" data-action="add-person"><span class="plus" aria-hidden="true">+</span> Adicionar código</button>
+        </header>
+        <div class="section-body">
+          <div class="privacy-inline"><span aria-hidden="true">i</span> Os códigos existem somente nesta página e serão apagados ao limpar, atualizar ou fechar a sessão.</div>
+          <div id="participantsList" class="participant-list" aria-live="polite"></div>
+          <div id="participantMessage" class="action-message" role="status" hidden></div>
+        </div>
+      </section>
+
+      <section class="flow-card" id="proposta" aria-labelledby="proposalTitle">
+        <header class="section-head">
+          <div class="step-number">03</div>
+          <div><p class="eyebrow">CENÁRIO PARA TESTE</p><h2 id="proposalTitle">Nova escala</h2>
+            <p class="section-description">Use um modelo como ponto de partida ou escolha a escala personalizada. Edite a grade por código e semana.</p></div>
+        </header>
+        <div class="section-body">
+          <div class="form-grid proposal-grid">
+            <div class="field"><label for="scaleTemplate">Modelo inicial</label>
+              <select id="scaleTemplate"><option value="">Escolha um modelo</option><option value="5x2">5x2</option><option value="6x1">6x1</option><option value="12x36">12x36</option><option value="custom">Personalizada</option></select></div>
+            <div class="field"><label for="proposalStart">Entrada padrão</label><input id="proposalStart" type="time" autocomplete="off"></div>
+            <div class="field"><label for="proposalEnd">Saída padrão</label><input id="proposalEnd" type="time" autocomplete="off"></div>
+            <div class="field"><label for="proposalBreakMinutes">Intervalo padrão (minutos)</label>
+              <input id="proposalBreakMinutes" type="number" min="0" max="720" step="5" inputmode="numeric" placeholder="Informe inclusive 0" autocomplete="off"></div>
+            <div class="field"><label for="proposalBreakStart">Início padrão do intervalo</label><input id="proposalBreakStart" type="time" autocomplete="off">
+              <span class="field-hint">Necessário quando o intervalo for maior que zero.</span></div>
+            <div class="field"><label for="participantOffset">Defasagem inicial entre códigos (dias)</label>
+              <input id="participantOffset" type="number" min="0" max="6" step="1" inputmode="numeric" placeholder="0 a 6" autocomplete="off">
+              <span class="field-hint">Distribui o início do padrão entre participantes.</span></div>
+            <div class="field"><label for="weeklyRotation">Deslocamento por semana (dias)</label>
+              <input id="weeklyRotation" type="number" min="0" max="6" step="1" inputmode="numeric" placeholder="0 a 6" autocomplete="off">
+              <span class="field-hint">Aplicado a 5x2 e 6x1. A grade continua editável.</span></div>
+            <div class="model-action"><button type="button" class="button button-yellow" data-action="apply-model">Aplicar modelo à grade</button></div>
+          </div>
+          <div id="modelMessage" class="action-message" role="status" hidden></div>
+          <div class="calendar-heading"><div><h3>Editor do ciclo</h3><p>Marque Trabalho ou Folga para cada código e semana.</p></div>
+            <span class="calendar-key"><i class="key-work"></i> Trabalho <i class="key-rest"></i> Folga</span></div>
+          <div id="cycleCalendar" class="calendar-container" aria-live="polite"></div>
+          <p class="inline-note">O modelo é somente uma sugestão configurável. A grade não aplica regras legais nem exceções de feriado por data.</p>
+        </div>
+      </section>
+
+      <section class="flow-card result-card" id="resultado" aria-labelledby="resultTitle">
+        <header class="section-head section-head-spread">
+          <div class="section-heading-with-step"><div class="step-number">04</div><div>
+            <p class="eyebrow">LEITURA OPERACIONAL</p><h2 id="resultTitle">Comparação da simulação</h2>
+            <p class="section-description">Compare horas e cobertura a partir dos valores informados nesta sessão.</p>
+          </div></div>
+          <button type="button" class="button button-dark button-calculate" data-action="calculate">Calcular comparação <span aria-hidden="true">→</span></button>
+        </header>
+        <div class="section-body">
+          <div id="staleMessage" class="stale-message" role="status" hidden>Os campos mudaram depois do cálculo. Recalcule para atualizar os resultados.</div>
+          <div id="resultMessage" class="result-message" role="status" hidden></div>
+          <div id="results" hidden></div>
+          <div class="result-empty" id="resultEmpty"><span class="empty-symbol" aria-hidden="true">↗</span>
+            <strong>Os resultados aparecem aqui</strong><span>Preencha os parâmetros, descreva a escala atual e configure a proposta.</span></div>
+        </div>
+      </section>
     </div>
 
-    <div id="modalRoot"></div>
-    <div id="toastRegion" class="toast-region" aria-live="polite" aria-atomic="true"></div>
-    <script src="app.js" defer></script>
-  </body>
+    <section class="method-note content-width"><div class="method-icon" aria-hidden="true">i</div><div>
+      <strong>Simulação operacional, sem parecer jurídico</strong>
+      <p>Os resultados usam os horários, dias e metas informados. Não há regras legais presumidas. Dimensionamento de quadro e custos ficam indisponíveis até a GCONT fornecer uma metodologia revisada e versionada.</p>
+    </div></section>
+  </main>
+  <footer class="site-footer"><div class="content-width footer-inner">
+    <span class="footer-brand"><span class="brand-symbol-slot">
+      <img class="brand-symbol brand-image" data-brand-image src="assets/gcont-symbol.png" alt="" width="1000" height="493">
+      <span class="brand-symbol-fallback" data-brand-fallback aria-hidden="true">G</span>
+    </span><span>GCONT · Simulador de jornadas e escalas</span></span>
+    <span>Nenhum valor informado é persistido ou transmitido pela página.</span>
+  </div></footer>
+  <div id="liveStatus" class="visually-hidden" aria-live="polite" aria-atomic="true"></div>
+</body>
 </html>

@@ -1,3 +1,8 @@
-# Ativos oficiais da GCONT
+﻿# Logos da GCONT
 
-O repositório recebido não continha logo nem manual de marca. Quando esses arquivos forem disponibilizados, adicionar aqui o ativo oficial aprovado (por exemplo, `gcont-logo.svg`) e substituir o slot de texto `data-brand-slot="official-logo"` em `index.html`. Atualizar também cores e tipografia em `styles.css` conforme o manual de marca. Não usar uma recriação do logo como substituto.
+O layout reserva espaços independentes para os dois arquivos originais enviados visualmente pelo usuário:
+
+- `gcont-full.png`: logo completo, usado no cabeçalho.
+- `gcont-symbol.png`: símbolo “G”, usado no rodapé.
+
+Os arquivos de imagem não estão disponíveis no workspace. Quando forem copiados para esta pasta, a página os exibirá preservando seus arquivos e proporções. Até então, os espaços usam fallback textual. Não substituir por recriações ou por uma composição única.

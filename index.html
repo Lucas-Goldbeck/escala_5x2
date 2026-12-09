@@ -27,11 +27,12 @@
     <section class="hero content-width" id="inicio">
       <div class="hero-copy">
         <p class="eyebrow"><span class="eyebrow-line"></span> GCONT · JORNADAS &amp; ESCALAS</p>
-        <h1>Teste uma jornada.<br><span>Compare uma escala.</span></h1>
-        <p class="hero-lead">Monte cenários de trabalho e veja como os dias, horários e folgas afetam a cobertura da operação.</p>
+        <h1>Simule uma escala.<br><span>Comece pelo 5x2.</span></h1>
+        <p class="hero-lead">Informe a operação, descreva a escala atual e ajuste uma proposta 5x2 para comparar jornada e cobertura.</p>
       </div>
       <div class="hero-actions">
         <div class="session-pill"><span class="session-dot"></span> Sessão temporária</div>
+        <button type="button" class="button button-yellow" data-action="start-5x2">Começar simulação 5x2</button>
         <button type="button" class="button button-outline" data-action="clear">Limpar simulação</button>
       </div>
     </section>
@@ -42,11 +43,12 @@
         <p>Não informe nomes, documentos ou outros dados pessoais de empregados. Use apenas códigos temporários, como P01 ou EQUIPE-A.</p>
       </div>
     </section>
-    <nav class="flow-nav content-width" aria-label="Etapas da simulação">
-      <a href="#operacao"><span>1</span> Operação</a><i aria-hidden="true"></i>
-      <a href="#atual"><span>2</span> Escala atual</a><i aria-hidden="true"></i>
-      <a href="#proposta"><span>3</span> Nova escala</a><i aria-hidden="true"></i>
-      <a href="#resultado"><span>4</span> Comparação</a>
+    <nav class="flow-nav content-width" aria-label="Seções da simulação">
+      <a href="#inicio">Início</a>
+      <a href="#operacao">Operação</a>
+      <a href="#atual">Equipe</a>
+      <a href="#proposta">Escala</a>
+      <a href="#resultado">Diagnóstico</a>
     </nav>
 
     <div class="content-width simulation-flow" id="simulador">
@@ -143,17 +145,17 @@
       <section class="flow-card result-card" id="resultado" aria-labelledby="resultTitle">
         <header class="section-head section-head-spread">
           <div class="section-heading-with-step"><div class="step-number">04</div><div>
-            <p class="eyebrow">LEITURA OPERACIONAL</p><h2 id="resultTitle">Comparação da simulação</h2>
-            <p class="section-description">Compare horas e cobertura a partir dos valores informados nesta sessão.</p>
+            <p class="eyebrow">DIAGNÓSTICO DA JORNADA</p><h2 id="resultTitle">Diagnóstico da escala</h2>
+            <p class="section-description">Compare a escala atual com a proposta e entenda as diferenças de horas e cobertura.</p>
           </div></div>
-          <button type="button" class="button button-dark button-calculate" data-action="calculate">Calcular comparação <span aria-hidden="true">→</span></button>
+          <button type="button" class="button button-dark button-calculate" data-action="calculate">Gerar diagnóstico <span aria-hidden="true">→</span></button>
         </header>
         <div class="section-body">
           <div id="staleMessage" class="stale-message" role="status" hidden>Os campos mudaram depois do cálculo. Recalcule para atualizar os resultados.</div>
           <div id="resultMessage" class="result-message" role="status" hidden></div>
           <div id="results" hidden></div>
           <div class="result-empty" id="resultEmpty"><span class="empty-symbol" aria-hidden="true">↗</span>
-            <strong>Os resultados aparecem aqui</strong><span>Preencha os parâmetros, descreva a escala atual e configure a proposta.</span></div>
+            <strong>O diagnóstico aparece aqui</strong><span>Informe a operação, compare a escala atual com a proposta e gere a análise.</span></div>
         </div>
       </section>
     </div>

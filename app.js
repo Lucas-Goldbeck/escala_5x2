@@ -754,10 +754,28 @@
     if (showStatus) say("Simulação limpa. Os campos estão vazios.");
   }
 
+  function updateFlowNav() {
+    const current = window.location.hash || "#inicio";
+    $$(".flow-nav a").forEach((link) => {
+      if (link.getAttribute("href") === current) link.setAttribute("aria-current", "step");
+      else link.removeAttribute("aria-current");
+    });
+  }
+
   document.addEventListener("click", (event) => {
     const control = event.target.closest("[data-action]");
     if (!control) return;
     if (control.dataset.action === "clear") { clearSimulation(true); return; }
+    if (control.dataset.action === "start-5x2") {
+      $("#cycleWeeks").value = "1";
+      $("#scaleTemplate").value = "5x2";
+      $("#participantOffset").value = "0";
+      $("#weeklyRotation").value = "0";
+      resizeCycle();
+      window.location.hash = "operacao";
+      say("Modelo 5x2 selecionado. Informe a operação e a escala atual, adicione códigos e aplique o modelo à grade.");
+      return;
+    }
     if (control.dataset.action === "add-person") { addPerson(); return; }
     if (control.dataset.action === "remove-person") {
       participants = readPeople().filter((person) => person.id !== control.dataset.id);
@@ -800,7 +818,9 @@
 
   window.addEventListener("pagehide", () => clearSimulation(false));
   window.addEventListener("pageshow", () => clearSimulation(false));
+  window.addEventListener("hashchange", updateFlowNav);
   initializeBrandImages();
   renderCoverageTargets();
   renderParticipants();
+  updateFlowNav();
 })(); 

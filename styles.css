@@ -62,11 +62,10 @@ h1 span { background: linear-gradient(transparent 62%, var(--yellow) 62%); paddi
 .privacy-mark { display: grid; place-items: center; flex: 0 0 24px; width: 24px; height: 24px; border-radius: 50%; background: var(--ink); color: var(--yellow); font-weight: 900; font-size: 13px; }
 .privacy-banner strong { display: block; margin-bottom: 3px; font-size: 13.5px; font-weight: 700; }
 .privacy-banner p { margin: 0; color: #4a4228; font-size: 12px; }
-.flow-nav { display: flex; align-items: center; gap: 12px; margin-top: 26px; margin-bottom: 16px; padding: 0 3px; }
-.flow-nav a { display: inline-flex; align-items: center; gap: 8px; color: #454541; text-decoration: none; font-size: 11px; font-weight: 700; white-space: nowrap; }
-.flow-nav a:hover { color: #000; text-decoration: underline; text-decoration-color: #b08b00; }
-.flow-nav a span { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--ink); color: var(--yellow); font-size: 9.5px; font-weight: 800; }
-.flow-nav i { height: 1px; flex: 1; min-width: 14px; background: #ccccc6; }
+.flow-nav { position: sticky; top: 0; z-index: 5; display: flex; align-items: stretch; gap: 0; overflow-x: auto; margin-top: 20px; margin-bottom: 16px; padding: 0 8px; border: 1px solid var(--line); border-radius: 9px; background: #fff; box-shadow: 0 3px 12px rgba(0,0,0,.06); }
+.flow-nav a { display: inline-flex; align-items: center; flex: 0 0 auto; padding: 12px 16px 10px; border-bottom: 3px solid transparent; color: #454541; text-decoration: none; font-size: 11px; font-weight: 700; white-space: nowrap; }
+.flow-nav a:hover { background: #f6f6f2; color: #000; }
+.flow-nav a[aria-current="step"] { border-bottom-color: var(--yellow); background: #fffbea; color: #111; }
 .simulation-flow { display: grid; gap: 16px; }
 .flow-card { scroll-margin-top: 14px; background: var(--white); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
 .section-head { display: flex; align-items: flex-start; gap: 15px; padding: 22px 26px 18px; border-bottom: 1px solid #eaeae5; }
@@ -252,14 +251,12 @@ h1 span { background: linear-gradient(transparent 62%, var(--yellow) 62%); paddi
   .brand-full-fallback small { font-size: 7px; }
   .client-tag { padding: 6px 8px; font-size: 8px; letter-spacing: .03em; }
   .hero { align-items: flex-start; flex-direction: column; gap: 16px; padding-top: 29px; padding-bottom: 19px; }
-  .hero-actions { width: 100%; flex-direction: row; align-items: center; justify-content: space-between; }
+  .hero-actions { width: 100%; flex-flow: row wrap; align-items: center; justify-content: space-between; gap: 8px; }
   h1 { font-size: clamp(34px, 10vw, 48px); }
   .hero-lead { font-size: 14px; }
   .privacy-banner { padding: 13px; }
-  .flow-nav { gap: 6px; overflow-x: auto; padding-bottom: 4px; }
-  .flow-nav a { gap: 5px; font-size: 9px; }
-  .flow-nav a span { width: 21px; height: 21px; font-size: 9px; }
-  .flow-nav i { min-width: 8px; }
+  .flow-nav { margin-top: 15px; padding-inline: 3px; }
+  .flow-nav a { padding: 10px 12px 8px; font-size: 10px; }
   .section-head { padding: 16px 14px 13px; }
   .section-head-spread { flex-direction: column; gap: 13px; }
   .section-heading-with-step { width: 100%; }
@@ -281,8 +278,6 @@ h1 span { background: linear-gradient(transparent 62%, var(--yellow) 62%); paddi
   .client-tag { max-width: 100px; white-space: normal; text-align: center; }
   .operation-grid, .proposal-grid, .person-meta-grid { grid-template-columns: 1fr; }
   .hero-actions { align-items: flex-start; flex-direction: column; }
-  .flow-nav a { flex-direction: column; }
-  .flow-nav i { align-self: flex-start; margin-top: 9px; }
   .result-summary-grid { grid-template-columns: 1fr 1fr; gap: 7px; }
   .metric-card { padding: 10px; }
   .metric-card strong { font-size: 18px; }

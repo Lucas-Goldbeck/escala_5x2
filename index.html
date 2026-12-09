@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f5f7f9" />
+    <title>Jornadas e escalas | GCONT</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#mainContent">Pular para o conteúdo</a>
+    <div class="app-shell">
+      <aside class="sidebar" aria-label="Navegação principal">
+        <div class="brand-lockup">
+          <div class="brand-name" data-brand-slot="official-logo">GCONT</div>
+          <div class="brand-product">Jornadas &amp; escalas</div>
+        </div>
+
+        <div class="environment-tag"><span class="environment-dot"></span>Demonstração</div>
+
+        <nav class="nav-list" id="mainNav">
+          <div class="nav-caption">GESTÃO</div>
+          <button class="nav-item active" data-page="dashboard"><span class="nav-icon">⌂</span><span>Painel inicial</span></button>
+          <button class="nav-item" data-page="companies"><span class="nav-icon">▤</span><span>Empresas</span></button>
+          <button class="nav-item" data-page="employees"><span class="nav-icon">♧</span><span>Empregados</span><span class="nav-count" id="navEmployeeCount">0</span></button>
+          <button class="nav-item" data-page="scenarios"><span class="nav-icon">▦</span><span>Cenários</span></button>
+
+          <div class="nav-caption nav-caption-spaced">ANÁLISE</div>
+          <button class="nav-item" data-page="schedule"><span class="nav-icon">▦</span><span>Editor de escala</span></button>
+          <button class="nav-item" data-page="analysis"><span class="nav-icon">⌁</span><span>Diagnóstico</span></button>
+          <button class="nav-item" data-page="sizing"><span class="nav-icon">◷</span><span>Dimensionamento</span></button>
+
+          <div class="nav-caption nav-caption-spaced">IMPLANTAÇÃO</div>
+          <button class="nav-item" data-page="checklist"><span class="nav-icon">☷</span><span>Checklist</span><span class="nav-count" id="navPendingCount">0</span></button>
+          <button class="nav-item" data-page="documents"><span class="nav-icon">▧</span><span>Documentos</span></button>
+        </nav>
+
+        <div class="sidebar-bottom">
+          <div class="sidebar-note"><span class="note-symbol">i</span><span>Dados fictícios.<br />Não use dados reais.</span></div>
+          <button class="nav-item nav-settings" data-page="settings"><span class="nav-icon">⚙</span><span>Parâmetros e auditoria</span></button>
+          <div class="sidebar-user">
+            <div class="avatar" aria-hidden="true">GC</div>
+            <div class="user-copy"><strong>Equipe GCONT</strong><span id="roleLabel">Perfil de demonstração</span></div>
+            <button class="icon-button small" data-action="open-role" aria-label="Trocar perfil de demonstração" title="Trocar perfil">⌄</button>
+          </div>
+        </div>
+      </aside>
+
+      <div class="main-column">
+        <header class="topbar">
+          <div class="breadcrumbs"><span>Módulo de planejamento</span><span class="crumb-divider">/</span><strong id="topbarTitle">Painel inicial</strong></div>
+          <div class="topbar-actions">
+            <label class="company-select-label" for="companySelect">Empresa</label>
+            <select id="companySelect" class="company-select" aria-label="Selecionar empresa"></select>
+            <span class="topbar-divider"></span>
+            <button class="help-button" data-action="open-info" aria-label="Sobre o ambiente de demonstração">?</button>
+          </div>
+        </header>
+
+        <main id="mainContent" tabindex="-1">
+          <div class="demo-banner" role="note">
+            <span class="banner-icon">!</span>
+            <div><strong>Ambiente de demonstração</strong><span>Dados fictícios salvos somente neste navegador. Não insira informações reais de empregados ou clientes.</span></div>
+            <button class="banner-link" data-action="open-info">Sobre este ambiente</button>
+          </div>
+          <div id="pageContent" aria-live="polite"></div>
+        </main>
+
+        <footer class="page-footer"><span>GCONT · Módulo de planejamento de jornadas</span><span>Resultados estimados para revisão da equipe responsável</span></footer>
+      </div>
+    </div>
+
+    <div id="modalRoot"></div>
+    <div id="toastRegion" class="toast-region" aria-live="polite" aria-atomic="true"></div>
+    <script src="app.js" defer></script>
+  </body>
+</html>

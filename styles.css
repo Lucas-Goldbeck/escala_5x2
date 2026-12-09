@@ -32,6 +32,7 @@ button { color: inherit; }
 a { color: inherit; }
 [hidden] { display: none !important; }
 :focus-visible { outline: 3px solid #9a7600; outline-offset: 3px; }
+input:focus-visible, select:focus-visible { outline: none; box-shadow: none; }
 .skip-link { position: absolute; z-index: 10; top: -60px; left: 12px; padding: 10px 14px; background: var(--yellow); font-weight: 800; }
 .skip-link:focus { top: 12px; }
 .content-width, .header-inner { width: min(1180px, calc(100% - 44px)); margin-inline: auto; }
@@ -94,7 +95,7 @@ h1 span { background: linear-gradient(transparent 62%, var(--yellow) 62%); paddi
 .day-chip input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 .day-chip span { display: grid; place-items: center; min-width: 42px; min-height: 36px; padding: 5px 8px; border: 1.5px solid #cac9c2; border-radius: 7px; background: var(--white); color: #484843; font-size: 11px; font-weight: 700; transition: border-color .1s, background .1s, color .1s; }
 .day-chip input:checked + span { border-color: var(--ink); background: var(--ink); color: var(--yellow); font-weight: 800; }
-.day-chip input:focus-visible + span { outline: 3px solid #9a7600; outline-offset: 2px; }
+.day-chip input:focus-visible + span { outline: none; }
 .form-grid { display: grid; gap: 14px; }
 .operation-grid { grid-template-columns: repeat(5, minmax(120px, 1fr)); }
 .coverage-targets { margin-top: 19px; }
@@ -112,7 +113,7 @@ h1 span { background: linear-gradient(transparent 62%, var(--yellow) 62%); paddi
 .field { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
 .field > label, .field > span:not(.field-hint), .field-label { margin: 0; color: #2e2e2b; font-size: 11px; font-weight: 700; letter-spacing: .01em; }
 .field input, .field select { width: 100%; min-height: 40px; padding: 8px 11px; border: 1.5px solid #d0d0c8; border-radius: 7px; background: var(--white); color: var(--ink); transition: border-color .1s; }
-.field input:focus, .field select:focus { border-color: var(--ink); outline: none; }
+.field input:focus, .field select:focus { border-color: #d0d0c8; outline: none; box-shadow: none; }
 .field input::placeholder { color: #9a9a92; }
 .field-hint { display: block; color: var(--subtle); font-size: 10px; line-height: 1.45; }
 .inline-note { margin: 12px 0 0; padding-top: 12px; color: var(--muted); font-size: 11px; }

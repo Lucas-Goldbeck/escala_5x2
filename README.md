@@ -38,6 +38,6 @@ Quadro de pessoas e custos ficam indisponíveis até a GCONT fornecer metodologi
 
 ## Identidade visual
 
-A página usa preto, amarelo `#FAD32B`, branco e tons neutros. O cabeçalho reserva um espaço para o logo completo (`assets/gcont-full.png`) e o rodapé para o símbolo isolado “G” (`assets/gcont-symbol.png`), em elementos separados. Os arquivos originais não estão disponíveis no workspace; enquanto isso, a página apresenta fallback textual. Não foi mantida a composição gerada porque ela não preservava os anexos originais.
+A página usa preto, amarelo `#FAD32B`, branco e tons neutros. O cabeçalho exibe o logo completo original em `assets/GCONT.png`. O rodapé reserva um espaço separado para o símbolo isolado “G” (`assets/gcont-symbol.png`), que ainda não está disponível; até lá, usa fallback textual. A imagem completa é exibida como foi adicionada, sem recriação ou alteração.
 
 A publicação em endereço de clientes e a configuração de hospedagem não fazem parte deste repositório.

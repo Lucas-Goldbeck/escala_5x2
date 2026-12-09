@@ -1,8 +1,6 @@
 ﻿# Logos da GCONT
 
-O layout reserva espaços independentes para os dois arquivos originais enviados visualmente pelo usuário:
+- `GCONT.png`: logo completo original, usado no cabeçalho sem alteração.
+- `gcont-symbol.png`: símbolo isolado “G”, reservado para o rodapé; esse arquivo ainda não está nesta pasta.
 
-- `gcont-full.png`: logo completo, usado no cabeçalho.
-- `gcont-symbol.png`: símbolo “G”, usado no rodapé.
-
-Os arquivos de imagem não estão disponíveis no workspace. Quando forem copiados para esta pasta, a página os exibirá preservando seus arquivos e proporções. Até então, os espaços usam fallback textual. Não substituir por recriações ou por uma composição única.
+Mantenha os dois logos como arquivos independentes. Não substitua o logo completo por uma recriação ou por uma composição.

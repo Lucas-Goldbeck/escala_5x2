@@ -11,6 +11,7 @@ python -m http.server 8080
 ```
 
 Abra `http://localhost:8080`.
+O atalho `http://localhost:8080/atual` abre a seção **Escala atual**.
 
 ## Privacidade da simulação
 

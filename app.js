@@ -3,8 +3,8 @@
 
   const DAYS = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"];
   const DAY_FULL = ["segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado", "domingo"];
-  const $ = (selector, root) => root.querySelector(selector);
-  const $$ = (selector, root) => Array.from(root.querySelectorAll(selector));
+  const $ = (selector, root = document) => root.querySelector(selector);
+  const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
   let participants = [];
   let nextPerson = 1;
   let resultExists = false;

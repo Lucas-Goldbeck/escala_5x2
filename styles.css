@@ -192,6 +192,46 @@ h1 span { background: linear-gradient(transparent 62%, var(--yellow) 62%); paddi
 .validation-panel li + li { margin-top: 3px; }
 .validation-panel .validation-overflow { margin: 10px 0 0; font-weight: 700; }
 .validation-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.employee-diagnostic { display: grid; gap: 14px; }
+.employee-diagnostic-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.employee-diagnostic-heading h3 { margin: 2px 0 3px; font-size: 19px; }
+.employee-diagnostic-heading > div:first-child > p:last-child { margin: 0; color: var(--muted); font-size: 12px; }
+.diagnostic-downloads { display: flex; gap: 8px; flex: 0 0 auto; }
+.employee-diagnostic-metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.employee-diagnostic-metrics .metric-card { min-height: 78px; padding: 12px 14px; }
+.employee-diagnostic-metrics .metric-card::before { display: none; }
+.employee-diagnostic-metrics .metric-card strong { margin: 0 0 4px; font-size: 25px; }
+.employee-diagnostic-metrics .metric-card span { color: var(--ink); font-size: 11px; }
+.employee-diagnostic-metrics .metric-card-featured { border-color: var(--yellow); }
+.employee-diagnostic-list { display: grid; gap: 10px; }
+.employee-diagnostic-card { padding: 14px 16px; border: 1px solid var(--line); border-radius: 11px; background: #fff; }
+.employee-diagnostic-card header { display: flex; align-items: center; gap: 10px; }
+.employee-diagnostic-card header div strong { font-size: 13px; }
+.employee-diagnostic-card header div span { color: var(--muted); font-size: 11px; }
+.diagnostic-group-tag, .diagnostic-special-tag { display: inline-flex; align-items: center; width: fit-content; padding: 4px 8px; border-radius: 999px; font-size: 9px; font-weight: 800; }
+.diagnostic-group-tag { flex: 0 0 auto; background: var(--yellow-soft); color: var(--ink); }
+.diagnostic-group-tag.group-1 { background: #edf3ec; color: #34573a; }
+.diagnostic-group-tag.group-3 { background: var(--ink); color: var(--yellow); }
+.diagnostic-week-summary { margin: 8px 0 7px; color: var(--muted); font-size: 11px; }
+.diagnostic-special-tags { display: flex; flex-wrap: wrap; gap: 5px; margin: 4px 0 8px; }
+.diagnostic-special-tag { padding: 3px 7px; border: 1px solid var(--line); background: #faf9f5; color: #45443d; font-size: 9px; }
+.employee-diagnostic-card ul { margin: 7px 0 0; padding-left: 19px; font-size: 11px; line-height: 1.5; }
+.employee-diagnostic-card li + li { margin-top: 3px; }
+.diagnostic-special-note { margin: 8px 0 0; color: #685315; font-size: 10px; }
+.diagnostic-next-step, .preliminary-results-note { display: grid; justify-items: start; gap: 7px; padding: 14px; border: 1px solid var(--line); border-left: 4px solid var(--yellow); border-radius: 9px; background: #faf9f5; }
+.diagnostic-next-step strong, .preliminary-results-note h3 { margin: 0; color: var(--ink); font-size: 12px; }
+.diagnostic-next-step span, .preliminary-results-note p { margin: 0; color: var(--muted); font-size: 10px; }
+.diagnostic-legal-note { margin: 0; color: var(--muted); font-size: 10px; line-height: 1.5; }
+.diagnostic-legal-note a { color: var(--ink); font-weight: 700; text-decoration-color: var(--yellow); text-underline-offset: 2px; }
+.preliminary-results-note ul { margin: 0; padding-left: 18px; color: var(--muted); font-size: 10px; }
+.preliminary-results-note li + li { margin-top: 3px; }
+@media (max-width: 680px) {
+  .employee-diagnostic-heading { align-items: flex-start; flex-direction: column; }
+  .employee-diagnostic-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .diagnostic-downloads { width: 100%; }
+  .diagnostic-downloads .button { flex: 1; justify-content: center; }
+  .employee-diagnostic-card header { align-items: flex-start; flex-direction: column; }
+}
 .results-content { display: grid; gap: 17px; }
 .result-summary-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px; }
 .metric-card { min-height: 95px; padding: 14px; border: 1.5px solid var(--line); border-radius: 9px; background: #fff; }

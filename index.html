@@ -8,11 +8,11 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'none'; media-src 'none'; object-src 'none'; base-uri 'none'">
   <title>Simulador temporário de jornadas | GCONT</title>
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
-  <link rel="stylesheet" href="styles.css?v=20261214-diagnostics-14">
+  <link rel="stylesheet" href="styles.css?v=20261214-employee-diagnosis-17">
   <script src="assets/vendor/xlsx.full.min.js" defer></script>
   <script src="assets/vendor/jspdf.umd.min.js" defer></script>
   <script src="assets/vendor/jspdf.plugin.autotable.min.js" defer></script>
-  <script src="app.js?v=20261214-diagnostics-14" defer></script>
+  <script src="app.js?v=20261214-employee-diagnosis-17" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
@@ -241,7 +241,7 @@
         <header class="section-head section-head-spread">
           <div class="section-heading-with-step"><div class="step-number">04</div><div>
             <p class="eyebrow">DIAGNÓSTICO DA JORNADA</p><h2 id="resultTitle">Diagnóstico da escala</h2>
-            <p class="section-description">Compare a escala atual com a proposta e entenda as diferenças de horas e cobertura.</p>
+            <p class="section-description">Veja os grupos de empregados e os ajustes de jornada. Operação e proposta completam a análise de cobertura.</p>
           </div></div>
           <button type="button" class="button button-dark button-calculate" data-action="calculate">Gerar diagnóstico <span aria-hidden="true">→</span></button>
         </header>
@@ -250,7 +250,7 @@
           <div id="resultMessage" class="result-message" role="status" hidden></div>
           <div id="results" hidden></div>
           <div class="result-empty" id="resultEmpty"><span class="empty-symbol" aria-hidden="true">↗</span>
-            <strong>O diagnóstico aparece aqui</strong><span>Informe a operação, compare a escala atual com a proposta e gere a análise.</span></div>
+            <strong>O diagnóstico aparece aqui</strong><span>Cadastre ou importe empregados. Ao abrir esta aba, o diagnóstico preliminar é gerado automaticamente; operação e proposta completam a análise de cobertura.</span></div>
         </div>
       </section>
 
@@ -262,7 +262,7 @@
           </div></div>
           <button type="button" class="button button-dark" data-action="calculate">Atualizar cálculos <span aria-hidden="true">→</span></button>
         </header>
-        <div class="section-body"><div id="calculationResults"><div class="result-empty"><span class="empty-symbol" aria-hidden="true">Σ</span><strong>Os cálculos aparecem aqui</strong><span>Gere o diagnóstico depois de preencher empregados, horários e escala.</span></div></div></div>
+        <div class="section-body"><div id="calculationResults"><div class="result-empty"><span class="empty-symbol" aria-hidden="true">Σ</span><strong>Os cálculos aparecem aqui</strong><span>O diagnóstico preliminar usa os empregados. Horários e proposta liberam a comparação operacional.</span></div></div></div>
       </section>
 
       <section class="flow-card" id="dimensionamento" role="tabpanel" aria-labelledby="tab-dimensionamento" data-screen-panel="dimensionamento" data-company-only>
@@ -311,8 +311,8 @@
     </div>
 
     <section class="method-note content-width" data-screen-panel="diagnostico calculos dimensionamento checklist documentos escala" data-company-only><div class="method-icon" aria-hidden="true">i</div><div>
-      <strong>Simulação operacional, sem parecer jurídico</strong>
-      <p>Os resultados usam os horários, dias e metas informados. A equivalência de jornadas e as lacunas de cobertura são referências descritivas; o sistema não determina quadro final, custos ou parecer jurídico.</p>
+      <strong>Diagnóstico preliminar por empregado e simulação operacional</strong>
+      <p>O diagnóstico usa as jornadas cadastradas e os marcos normativos informados, mas não substitui análise jurídica. A comparação de cobertura exige horários, dias de operação e proposta. A equivalência de jornadas e as lacunas de cobertura são referências descritivas; o sistema não determina quadro final nem custos.</p>
     </div></section>
   </main>
   <footer class="site-footer"><div class="content-width footer-inner">

@@ -354,6 +354,7 @@
         hoursPerDay: value("hoursPerDay"),
         minutesPerDay: value("minutesPerDay"),
         currentScale: scale,
+        rotatingShift: value("rotatingShift") || "Não",
         breakMinutes: value("breakMinutes"),
         sundayRotation: value("sundayRotation"),
         higherEducation: value("higherEducation"),
@@ -484,6 +485,7 @@
       escapeHtml(person.hoursPerDay || "7") + '" aria-label="Horas por dia"><b>h</b><input type="number" min="0" max="59" step="1" inputmode="numeric" data-field="minutesPerDay" value="' +
       escapeHtml(person.minutesPerDay || "20") + '" aria-label="Minutos por dia"><b>min</b></span><span class="field-hint">Horários de entrada e saída: informe na aba Escala, em cada dia.</span></label>' +
       fieldSelect("Escala atual", "currentScale", person.currentScale || "6x1", ["6x1", "5x2", "12x36", "Personalizada"]) +
+      fieldSelect("Turno ininterrupto de revezamento", "rotatingShift", person.rotatingShift || "Não", ["Não", "Sim"]) +
       textField("Intervalo (min)", "breakMinutes", person.breakMinutes || "", "number", 'min="0" max="720" step="5" inputmode="numeric"', "Padrão conforme cadastro da empresa") +
       fieldSelect("Revezamento quinzenal de domingo", "sundayRotation", person.sundayRotation || "Não", ["Não", "Sim"]) +
       fieldSelect("Diploma de nível superior", "higherEducation", person.higherEducation || "Não", ["Não", "Sim"]) +
@@ -706,7 +708,7 @@
     participants.push({
       id: identity.id, code: identity.code, name: "", admissionDate: "", role: "", team: "", salary: "", payBasis: "Mensalista",
       contractualWeeklyHours: "44", workDaysPerWeek: "6", hoursPerDay: "7", minutesPerDay: "20", currentScale: "6x1",
-      breakMinutes: "", sundayRotation: "Não", higherEducation: "Não", monthlyCompensation: "", averageOvertime: "", publicContract: "Não",
+      rotatingShift: "Não", breakMinutes: "", sundayRotation: "Não", higherEducation: "Não", monthlyCompensation: "", averageOvertime: "", publicContract: "Não",
       currentDays: [], currentWeekMinutes: DAYS.map(() => null),
       currentShifts: DAYS.map(() => ({ start: "", end: "", breakMinutes: "", breakStart: "" })),
       currentStart: "", currentEnd: "", currentBreakMinutes: "", currentBreakStart: "",
@@ -1342,7 +1344,182 @@
       (config.weeks === 1 ? " semana" : " semanas") + " · Modelo: " +
       escapeHtml($("#scaleTemplate").selectedOptions[0].textContent) + ".</span>" +
       "<span>Jornada atual usa as horas da semana informadas ou os turnos cadastrados por dia. A proposta usa a média das semanas configuradas no ciclo.</span>" +
-      "<span>Não é análise legal. Não inclui feriados por data, DSR, adicionais, encargos, faltas ou ausências.</span></div></div>";
+      "<span>A análise operacional não valida conformidade legal nem inclui feriados por data, cálculos de DSR, adicionais, encargos, faltas ou ausências. Regimes especiais e instrumentos coletivos exigem revisão.</span></div></div>";
+  }
+
+  function employeeWeekMinutes(person) {
+    const explicit = person.currentWeekMinutes || [];
+    if (explicit.some((minutes) => minutes != null)) {
+      return DAYS.map((_, day) => Math.max(0, Number(explicit[day]) || 0));
+    }
+    const scale = person.currentScale || "6x1";
+    const days = person.currentDays && person.currentDays.length ? person.currentDays :
+      scale === "12x36" ? [0, 2, 4, 6] :
+        Array.from({ length: Number(person.workDaysPerWeek) || (scale === "5x2" ? 5 : 6) }, (_, day) => day);
+    const fallback = Math.max(0, Number(person.hoursPerDay || 7) * 60 + Number(person.minutesPerDay || 20));
+    return DAYS.map((_, day) => {
+      if (!days.includes(day)) return 0;
+      const schedule = effectiveSchedule(person, "current", day);
+      const start = parseTime(schedule.start);
+      const end = parseTime(schedule.end);
+      const duration = start == null || end == null || start === end ? null : netMinutes(schedule);
+      return duration != null && duration >= 0 ? duration : fallback;
+    });
+  }
+
+  function employeeWeeklyHours(person, weekMinutes) {
+    const worked = weekMinutes.filter((minutes) => minutes > 0);
+    if (person.currentScale === "12x36") {
+      const shiftMinutes = worked.length ? weekMinutes.reduce((sum, minutes) => sum + minutes, 0) / worked.length : 720;
+      return shiftMinutes * 3.5 / 60;
+    }
+    return weekMinutes.reduce((sum, minutes) => sum + minutes, 0) / 60;
+  }
+
+  function employeeWeekLabel(weekMinutes) {
+    const groups = [];
+    let start = -1;
+    let end = -1;
+    let duration = 0;
+    const flush = () => {
+      if (start < 0) return;
+      const dayRange = start === end ? DAYS[start] : DAYS[start] + " a " + DAYS[end];
+      const hours = Math.floor(duration / 60);
+      const minutes = Math.round(duration % 60);
+      groups.push(dayRange + " " + hours + "h" + (minutes ? String(minutes).padStart(2, "0") : ""));
+      start = -1;
+      end = -1;
+      duration = 0;
+    };
+    weekMinutes.forEach((minutes, day) => {
+      if (minutes <= 0) { flush(); return; }
+      if (start >= 0 && (minutes !== duration || day !== end + 1)) flush();
+      if (start < 0) { start = day; duration = minutes; }
+      end = day;
+    });
+    flush();
+    return groups.join(", ");
+  }
+
+  function daysUntil(month, day, year) {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const target = new Date(year, month - 1, day);
+    return Math.ceil((target.getTime() - today.getTime()) / 86400000);
+  }
+
+  function phaseHeadline(days) {
+    if (days > 1) return "Faltam " + days + " dias para 16/12/2026";
+    if (days === 1) return "Falta 1 dia para 16/12/2026";
+    if (days === 0) return "A primeira etapa começa hoje · 16/12/2026";
+    const finalDays = daysUntil(12, 16, 2027);
+    if (finalDays > 1) return "Etapa de 42h em vigor · faltam " + finalDays + " dias para 16/12/2027";
+    if (finalDays === 1) return "Etapa de 42h em vigor · falta 1 dia para 16/12/2027";
+    if (finalDays === 0) return "A etapa de 40h começa hoje · 16/12/2027";
+    return "Jornada de até 40h em vigor desde 16/12/2027";
+  }
+
+  function phaseActionLabel(year) {
+    const days = daysUntil(12, 16, year);
+    if (days > 0) return "16/12/" + year + ":";
+    if (days === 0) return "A partir de hoje:";
+    return "Em vigor desde 16/12/" + year + ":";
+  }
+
+  function employeeDiagnosticRecord(person) {
+    const tetoRgps2026 = 8475.55;
+    const highIncomeLimit = tetoRgps2026 * 2.5;
+    const weekMinutes = employeeWeekMinutes(person);
+    const weeklyHours = employeeWeeklyHours(person, weekMinutes);
+    const workDays = weekMinutes.filter((minutes) => minutes > 0).length;
+    const restDays = Math.max(0, 7 - workDays);
+    const declaredRemuneration = number(person.monthlyCompensation);
+    const remuneration = declaredRemuneration != null && declaredRemuneration > 0
+      ? declaredRemuneration
+      : person.payBasis === "Horista" || person.payBasis === "Por hora"
+        ? 0
+        : (number(person.salary) || 0) + (number(person.averageOvertime) || 0);
+    const hypersufficient = person.higherEducation === "Sim" && remuneration >= highIncomeLimit;
+    const partTime = Number(person.contractualWeeklyHours || weeklyHours) > 0 && Number(person.contractualWeeklyHours || weeklyHours) <= 30;
+    const specialHoursRegime = person.currentScale === "12x36" || person.rotatingShift === "Sim";
+    const changesHours = weeklyHours > 40 && !hypersufficient && !specialHoursRegime;
+    const changesRest = restDays < 2;
+    const group = changesHours ? 3 : changesRest ? 2 : 1;
+    const recommendations = [];
+    if (weeklyHours > 42 && !hypersufficient && !specialHoursRegime) {
+      recommendations.push(phaseActionLabel(2026) + " reduzir para 42h semanais" + (changesRest ? " e conceder 2 dias de repouso" : "") + ".");
+    } else if (changesRest) {
+      recommendations.push(phaseActionLabel(2026) + " conceder 2 dias de repouso semanal remunerado.");
+    }
+    if (weeklyHours > 40 && !hypersufficient && !specialHoursRegime) {
+      recommendations.push(phaseActionLabel(2027) + " reduzir para 40h semanais.");
+    }
+    if (!recommendations.length) recommendations.push("Os dados informados não indicam mudança geral de jornada ou repousos.");
+    const special = [];
+    if (hypersufficient) special.push("Hipersuficiente");
+    if (person.currentScale === "12x36") special.push("12x36");
+    if (person.rotatingShift === "Sim") special.push("Turno de revezamento");
+    if (person.publicContract === "Sim") special.push("Poder público");
+    if (partTime) special.push("Tempo parcial");
+    if (person.sundayRotation === "Sim") special.push("Revezamento quinzenal de domingo");
+    const currentDaysLabel = workDays + (workDays === 1 ? " dia" : " dias");
+    const currentAverage = workDays ? weekMinutes.reduce((sum, minutes) => sum + minutes, 0) / workDays : 0;
+    const averageText = Math.floor(currentAverage / 60) + "h" + (Math.round(currentAverage % 60) ? String(Math.round(currentAverage % 60)).padStart(2, "0") : "");
+    const weekLabel = employeeWeekLabel(weekMinutes);
+    return { person, weekMinutes, weeklyHours, workDays, restDays, group, recommendations, special,
+      currentDaysLabel, averageText, weekLabel, hypersufficient, partTime, specialHoursRegime };
+  }
+
+  function renderEmployeeDiagnostic() {
+    const company = currentCompany();
+    const records = participants.map(employeeDiagnosticRecord);
+    const counts = [1, 2, 3].map((group) => records.filter((record) => record.group === group).length);
+    const metrics = [
+      [records.length, "Todos"], [counts[0], "Grupo 1 · Nada muda"], [counts[1], "Grupo 2 · Muda a escala"],
+      [counts[2], "Grupo 3 · Horas e escala"],
+      [records.filter((record) => record.hypersufficient).length, "Hipersuficiente"],
+      [records.filter((record) => record.person.currentScale === "12x36").length, "12x36"],
+      [records.filter((record) => record.person.rotatingShift === "Sim").length, "Turno de revezamento"],
+      [records.filter((record) => record.person.publicContract === "Sim").length, "Poder público"],
+      [records.filter((record) => record.partTime).length, "Tempo parcial"]
+    ];
+    const cards = metrics.map((metric, index) => '<article class="metric-card' + (index === 0 ? " metric-card-featured" : "") +
+      '"><strong>' + metric[0] + '</strong><span>' + escapeHtml(metric[1]) + "</span></article>").join("");
+    const groupNames = { 1: "Grupo 1 · Nada muda", 2: "Grupo 2 · Muda a escala", 3: "Grupo 3 · Horas e escala" };
+    const employeeCards = records.map((record) => {
+      const person = record.person;
+      const weeklyLine = person.currentScale === "12x36"
+        ? formatNumber(record.weeklyHours) + "h semanais em média · escala 12x36"
+        : formatNumber(record.weeklyHours) + "h semanais · " + record.currentDaysLabel +
+          " × " + record.averageText + " · " + escapeHtml(person.currentScale || "6x1") +
+          (record.weekLabel ? " · Semana atual: " + escapeHtml(record.weekLabel) : "");
+      const specialLabels = record.special.map((label) => '<span class="diagnostic-special-tag">' + escapeHtml(label) + "</span>").join("");
+      return '<article class="employee-diagnostic-card"><header><span class="diagnostic-group-tag group-' + record.group + '">' +
+        escapeHtml(groupNames[record.group]) + '</span><div><strong>' + escapeHtml(person.name || person.code || "Empregado") +
+        '</strong><span> #' + escapeHtml(person.code || "—") + " · " + escapeHtml(person.role || person.team || "Cargo não informado") +
+        '</span></div></header><p class="diagnostic-week-summary">' + weeklyLine + '</p>' +
+        (specialLabels ? '<div class="diagnostic-special-tags">' + specialLabels + "</div>" : "") +
+        '<ul>' + record.recommendations.map((recommendation) => "<li>" + escapeHtml(recommendation) + "</li>").join("") + "</ul>" +
+        (person.currentScale === "12x36" || person.rotatingShift === "Sim" || person.publicContract === "Sim" || record.hypersufficient
+          ? '<p class="diagnostic-special-note">Regime ou condição especial: confira a regra específica e o instrumento aplicável antes de alterar a jornada.</p>' : "") +
+        "</article>";
+    }).join("");
+    const days = daysUntil(12, 16, 2026);
+    const reviewInProgress = daysUntil(12, 14, 2026) <= 0 && daysUntil(12, 16, 2026) > 0;
+    const reviewNote = reviewInProgress
+      ? "As ADIs estão em julgamento virtual até 15/12/2026; confirme o resultado antes de aplicar. "
+      : "";
+    return '<div class="employee-diagnostic"><div class="employee-diagnostic-heading"><div><p class="eyebrow">DIAGNÓSTICO POR EMPREGADO</p><h3>Diagnóstico · ' +
+      escapeHtml(company ? company.name : "Empresa") + '</h3><p>' + phaseHeadline(days) + '</p></div>' +
+      '<div class="diagnostic-downloads"><button type="button" class="button button-outline-dark" data-action="export-xlsx">Baixar Excel</button>' +
+      '<button type="button" class="button button-dark" data-action="export-pdf">Baixar PDF</button></div></div>' +
+      '<div class="result-summary-grid employee-diagnostic-metrics">' + cards + '</div><div class="employee-diagnostic-list">' + employeeCards + '</div>' +
+      '<div class="diagnostic-next-step"><strong>Diagnóstico preliminar gerado com os dados dos empregados.</strong>' +
+      '<span>Preencha operação e proposta na aba Escala para calcular cobertura por horário e comparar uma nova escala.</span>' +
+      '<button type="button" class="button button-yellow" data-open-tab="escala">Completar análise de cobertura</button></div>' +
+      '<p class="diagnostic-legal-note">Leitura preliminar baseada na jornada informada. A regra geral prevê 42h semanais e 2 repousos desde 16/12/2026 e 40h desde 16/12/2027. A cautelar permite, sem ACT/CCT celebrado até 15/12/2026, distribuir 42h em 5 dias de até 8h24 até 15/12/2027. Regimes especiais e acordos devem ser conferidos. ' + reviewNote +
+      '<a href="https://portal.stf.jus.br/processos/downloadPeca.asp?ext=.pdf&amp;id=15392894232#page=20" target="_blank" rel="noopener noreferrer">Decisão cautelar do STF · ADI 8063</a> · ' +
+      '<a href="https://noticias.stf.jus.br/postsnoticias/entenda-stf-vai-decidir-regras-de-transicao-para-implementacao-da-jornada-5x2/" target="_blank" rel="noopener noreferrer">Julgamento das ADIs</a></p></div>';
   }
 
   function calculate() {
@@ -1353,6 +1530,25 @@
     }
     participants = readPeople();
     const config = collectValidation();
+    if (config.errors.length && participants.length) {
+      $("#results").innerHTML = renderEmployeeDiagnostic();
+      $("#results").hidden = false;
+      $("#resultEmpty").hidden = true;
+      $("#staleMessage").hidden = true;
+      $("#resultMessage").hidden = true;
+      resultExists = true;
+      const pendingList = config.errors.slice(0, 5).map((message) => "<li>" + escapeHtml(message) + "</li>").join("");
+      const morePending = config.errors.length > 5 ? "<p>E mais " + (config.errors.length - 5) + " pendência(s) na análise operacional.</p>" : "";
+      const operationalNote = '<div class="preliminary-results-note"><h3>Comparação operacional complementar</h3>' +
+        '<p>O diagnóstico dos empregados já está pronto. Para calcular cobertura por horário e comparar uma nova proposta, complete os dados da aba Escala.</p>' +
+        (pendingList ? "<ul>" + pendingList + "</ul>" + morePending : "") +
+        '<button type="button" class="button button-yellow" data-open-tab="escala">Abrir operação e escala</button></div>';
+      $("#calculationResults").innerHTML = operationalNote;
+      $("#dimensioningResults").innerHTML = operationalNote;
+      renderChecklist();
+      say("Diagnóstico preliminar gerado com os dados dos empregados.");
+      return;
+    }
     if (config.errors.length) {
       const visibleErrors = config.errors.slice(0, 12);
       const hiddenErrors = config.errors.length - visibleErrors.length;
@@ -1374,7 +1570,7 @@
       say("Faltam dados para calcular a simulação.");
       return;
     }
-    $("#results").innerHTML = renderResults(config);
+    $("#results").innerHTML = renderEmployeeDiagnostic() + renderResults(config);
     $("#calculationResults").innerHTML = renderCalculationSummary(config);
     $("#dimensioningResults").innerHTML = renderDimensioningSummary(config);
     $("#results").hidden = false;
@@ -1446,7 +1642,7 @@
   function exportCsv() {
     const active = currentCompany();
     if (active) active.workspace = captureWorkspace();
-    const headers = ["Empresa", "CNPJ", "Atividade", "Data da virada", "Prevê 12x36", "Compensa repousos", "Divisor", "Compensa jornada até 10h", "Adicional extra (%)", "Matrícula", "Empregado", "Cargo ou equipe", "Forma de pagamento", "Salário mensal (R$)", "Jornada semanal contratual (h)", "Dias trabalhados por semana", "Horas por dia", "Minutos por dia", "Escala atual", "Intervalo (min)", "Revezamento quinzenal de domingo", "Diploma de nível superior", "Remuneração mensal total (R$)", "Média mensal de HE e variáveis (R$)", "Contrato com o poder público", "Semana atual (minutos JSON)", "Horários atuais por dia (JSON)", "Admissão", "Dias atuais", "Entrada atual", "Saída atual", "Intervalo atual (min)", "Início intervalo atual", "Dias propostos por semana", "Entrada proposta", "Saída proposta", "Intervalo proposto (min)", "Início intervalo proposto", "Ciclo (semanas)", "Modelo", "Abertura operação", "Fechamento operação", "Dias de operação", "Meta geral", "Jornada semanal referência"];
+    const headers = ["Empresa", "CNPJ", "Atividade", "Data da virada", "Prevê 12x36", "Compensa repousos", "Divisor", "Compensa jornada até 10h", "Adicional extra (%)", "Matrícula", "Empregado", "Cargo ou equipe", "Forma de pagamento", "Salário mensal (R$)", "Jornada semanal contratual (h)", "Dias trabalhados por semana", "Horas por dia", "Minutos por dia", "Escala atual", "Turno ininterrupto de revezamento", "Intervalo (min)", "Revezamento quinzenal de domingo", "Diploma de nível superior", "Remuneração mensal total (R$)", "Média mensal de HE e variáveis (R$)", "Contrato com o poder público", "Semana atual (minutos JSON)", "Horários atuais por dia (JSON)", "Admissão", "Dias atuais", "Entrada atual", "Saída atual", "Intervalo atual (min)", "Início intervalo atual", "Dias propostos por semana", "Entrada proposta", "Saída proposta", "Intervalo proposto (min)", "Início intervalo proposto", "Ciclo (semanas)", "Modelo", "Abertura operação", "Fechamento operação", "Dias de operação", "Meta geral", "Jornada semanal referência"];
     const rows = [headers];
     const dayNames = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"];
     companies.forEach((company) => {
@@ -1459,7 +1655,7 @@
         (workspace.operatingDays || []).map((day) => dayNames[day]).join(", "), fields.minimumCoverage, fields.referenceHours];
       const addPersonRow = (person) => rows.push(common.concat([
         person.code, person.name, person.role || person.team, person.payBasis, person.salary, person.contractualWeeklyHours,
-        person.workDaysPerWeek, person.hoursPerDay, person.minutesPerDay, person.currentScale, person.breakMinutes,
+        person.workDaysPerWeek, person.hoursPerDay, person.minutesPerDay, person.currentScale, person.rotatingShift, person.breakMinutes,
         person.sundayRotation, person.higherEducation, person.monthlyCompensation, person.averageOvertime, person.publicContract,
         JSON.stringify(person.currentWeekMinutes || []), JSON.stringify(person.currentShifts || []), person.admissionDate,
         (person.currentDays || []).map((day) => dayNames[day]).join(", "), person.currentStart, person.currentEnd,
@@ -1468,7 +1664,7 @@
         person.proposedStart, person.proposedEnd, person.proposedBreakMinutes, person.proposedBreakStart,
         fields.cycleWeeks, fields.scaleTemplate].concat(operation)));
       if (people.length) people.forEach(addPersonRow);
-      else rows.push(common.concat(Array(29).fill(""), [fields.cycleWeeks, fields.scaleTemplate], operation));
+      else rows.push(common.concat(Array(30).fill(""), [fields.cycleWeeks, fields.scaleTemplate], operation));
     });
     const csv = "\uFEFF" + rows.map((row) => row.map(csvCell).join(";")).join("\r\n");
     downloadFile("gcont-empresas-e-escalas.csv", csv, "text/csv;charset=utf-8");
@@ -1491,7 +1687,7 @@
       return;
     }
     const headers = ["Nome", "Matrícula", "Cargo ou equipe", "Forma de pagamento", "Salário mensal (R$)",
-      "Jornada semanal contratual (h)", "Dias trabalhados por semana", "Horas por dia", "Minutos por dia", "Escala atual",
+      "Jornada semanal contratual (h)", "Dias trabalhados por semana", "Horas por dia", "Minutos por dia", "Escala atual", "Turno ininterrupto de revezamento",
       "Intervalo (min)", "Revezamento quinzenal de domingo", "Diploma de nível superior", "Remuneração mensal total (R$)",
       "Média mensal de HE e outras variáveis (R$)", "Contrato com o poder público"].concat(DAYS.flatMap((day) => [day + " (h)", day + " (min)"]));
     const sheet = window.XLSX.utils.aoa_to_sheet([headers, Array(headers.length).fill("")]);
@@ -1515,7 +1711,7 @@
       const workspaces = new Map(companies.map((company) => [company.id, savedWorkspace(company)]));
       const companyHeaders = ["Empresa", "CNPJ", "Atividade", "Data da virada", "Prevê 12x36?", "Compensa repousos?", "Divisor", "Autoriza jornada estendida?", "Adicional de hora extra (%)", "Empresa ativa"];
       const operationHeaders = ["Empresa", "CNPJ", "Dias de funcionamento", "Abertura", "Fechamento", "Meta padrão", "Jornada semanal referência", "Ciclo da escala (semanas)", "Modelo de escala", "Entrada padrão", "Saída padrão", "Intervalo padrão (min)", "Início padrão do intervalo", "Defasagem inicial (dias)", "Deslocamento semanal (dias)"];
-      const employeeHeaders = ["Empresa", "CNPJ", "Matrícula", "Nome", "Cargo ou equipe", "Forma de pagamento", "Salário mensal (R$)", "Jornada semanal contratual (h)", "Dias trabalhados por semana", "Horas por dia", "Minutos por dia", "Escala atual", "Intervalo (min)", "Revezamento quinzenal de domingo", "Diploma de nível superior", "Remuneração mensal total (R$)", "Média mensal de HE e outras variáveis (R$)", "Contrato com o poder público", "Semana atual (minutos JSON)", "Horários atuais por dia (JSON)", "Semanas propostas (JSON)", "Data de admissão", "Código", "Equipe / turno", "Salário base", "Dias atuais", "Entrada atual", "Saída atual", "Intervalo atual (min)", "Início intervalo atual", "Entrada proposta", "Saída proposta", "Intervalo proposto (min)", "Início intervalo proposto"];
+      const employeeHeaders = ["Empresa", "CNPJ", "Matrícula", "Nome", "Cargo ou equipe", "Forma de pagamento", "Salário mensal (R$)", "Jornada semanal contratual (h)", "Dias trabalhados por semana", "Horas por dia", "Minutos por dia", "Escala atual", "Turno ininterrupto de revezamento", "Intervalo (min)", "Revezamento quinzenal de domingo", "Diploma de nível superior", "Remuneração mensal total (R$)", "Média mensal de HE e outras variáveis (R$)", "Contrato com o poder público", "Semana atual (minutos JSON)", "Horários atuais por dia (JSON)", "Semanas propostas (JSON)", "Data de admissão", "Código", "Equipe / turno", "Salário base", "Dias atuais", "Entrada atual", "Saída atual", "Intervalo atual (min)", "Início intervalo atual", "Entrada proposta", "Saída proposta", "Intervalo proposto (min)", "Início intervalo proposto"];
       const companyRows = [];
       const operationRows = [];
       const employeeRows = [];
@@ -1542,7 +1738,7 @@
           "Cargo ou equipe": person.role || person.team || "", "Forma de pagamento": person.payBasis || "Mensalista",
           "Salário mensal (R$)": person.salary || "", "Jornada semanal contratual (h)": person.contractualWeeklyHours || "44",
           "Dias trabalhados por semana": person.workDaysPerWeek || "6", "Horas por dia": person.hoursPerDay || "7", "Minutos por dia": person.minutesPerDay || "20",
-          "Escala atual": person.currentScale || "6x1", "Intervalo (min)": person.breakMinutes || "",
+          "Escala atual": person.currentScale || "6x1", "Turno ininterrupto de revezamento": person.rotatingShift || "Não", "Intervalo (min)": person.breakMinutes || "",
           "Revezamento quinzenal de domingo": person.sundayRotation || "Não", "Diploma de nível superior": person.higherEducation || "Não",
           "Remuneração mensal total (R$)": person.monthlyCompensation || "", "Média mensal de HE e outras variáveis (R$)": person.averageOvertime || "",
           "Contrato com o poder público": person.publicContract || "Não", "Semana atual (minutos JSON)": JSON.stringify(person.currentWeekMinutes || []),
@@ -1699,15 +1895,31 @@
     } catch (_) { return []; }
   }
 
+  function workbookSummaryWeek(value) {
+    const text = workbookText(value);
+    const marker = /semana atual\s*[:\-]\s*/i.exec(text);
+    if (!marker) return null;
+    const summary = text.slice(marker.index + marker[0].length);
+    const minutesByDay = DAYS.map(() => null);
+    summary.split(/[,;|]+/).forEach((part) => {
+      const duration = /(\d{1,2})\s*h(?:\s*(\d{1,2}))?/i.exec(part);
+      if (!duration) return;
+      const days = workbookDays(part.slice(0, duration.index));
+      const minutes = Number(duration[1]) * 60 + Number(duration[2] || 0);
+      days.forEach((day) => { minutesByDay[day] = minutes; });
+    });
+    return minutesByDay.some((minutes) => minutes != null) ? minutesByDay : null;
+  }
+
   function workbookEmployee(row, id, weeks) {
     const currentScaleText = workbookText(workbookValue(row, ["Escala atual", "Escala"]));
     const currentScale = ["5x2", "6x1", "12x36", "Personalizada"].includes(currentScaleText) ? currentScaleText : "6x1";
     const jornadaText = workbookText(workbookValue(row, ["Jornada"]));
     const jornadaDaysMatch = /(\d{1,2})\s*d\b/i.exec(jornadaText);
-    const jornadaDailyMatch = /[×x]\s*(\d{1,2})\s*h\s*(\d{2})/i.exec(jornadaText);
+    const jornadaDailyMatch = /[×x]\s*(\d{1,2})\s*h(?:\s*(\d{1,2}))?/i.exec(jornadaText);
     const jornadaTotalMatch = /^(\d{1,3})\s*h\s*(\d{2})$/i.exec(jornadaText);
     const rawMinutes = workbookArray(workbookValue(row, ["Semana atual (minutos JSON)"]));
-    const currentWeekMinutes = DAYS.map((_, day) => {
+    let currentWeekMinutes = DAYS.map((_, day) => {
       if (rawMinutes[day] != null && rawMinutes[day] !== "") {
         const value = Number(rawMinutes[day]);
         return Number.isFinite(value) && value >= 0 ? value : null;
@@ -1717,6 +1929,9 @@
       if (hours === "" && minutes === "") return null;
       return Math.max(0, Number(hours || 0) * 60 + Number(minutes || 0));
     });
+    if (!currentWeekMinutes.some((minutes) => minutes != null)) {
+      currentWeekMinutes = workbookSummaryWeek(jornadaText) || currentWeekMinutes;
+    }
     const oldDays = workbookDays(workbookValue(row, ["Dias atuais", "Dias da escala atual", "Dias de trabalho atuais", "Dias da semana", "Dias de trabalho"]));
     const rawShifts = workbookArray(workbookValue(row, ["Horários atuais por dia (JSON)"]));
     let currentShifts = DAYS.map((_, day) => {
@@ -1757,7 +1972,7 @@
       (jornadaDailyMatch ? jornadaDailyMatch[1] : jornadaTotalMatch && weekCount
         ? String(Math.floor((Number(jornadaTotalMatch[1]) * 60 + Number(jornadaTotalMatch[2])) / weekCount / 60)) : "");
     const minutesPerDay = workbookNumber(workbookValue(row, ["Minutos por dia"]));
-    const inferredMinutes = jornadaDailyMatch ? jornadaDailyMatch[2] : jornadaTotalMatch && weekCount
+    const inferredMinutes = jornadaDailyMatch ? jornadaDailyMatch[2] || "0" : jornadaTotalMatch && weekCount
       ? String(Math.round((Number(jornadaTotalMatch[1]) * 60 + Number(jornadaTotalMatch[2])) / weekCount) % 60) : "";
     const salaryValue = workbookValue(row, ["Salário mensal (R$)", "Salário base", "Salário", "Salario base", "Salario", "Valor hora"]);
     return {
@@ -1777,6 +1992,7 @@
       monthlyCompensation: workbookNumber(workbookValue(row, ["Remuneração mensal total (R$)"])),
       averageOvertime: workbookNumber(workbookValue(row, ["Média mensal de HE e outras variáveis (R$)"])),
       publicContract: normalizedHeader(workbookValue(row, ["Contrato com o poder público"])) === "sim" ? "Sim" : "Não",
+      rotatingShift: normalizedHeader(workbookValue(row, ["Turno ininterrupto de revezamento", "Turno de revezamento", "Revezamento de turnos"])) === "sim" ? "Sim" : "Não",
       currentDays, currentWeekMinutes, currentShifts,
       currentStart: legacyStart, currentEnd: legacyEnd, currentBreakMinutes: legacyBreak || "0", currentBreakStart: legacyBreakStart,
       proposedWeeks: workbookWeeks(workbookValue(row, ["Semanas propostas (JSON)", "Dias propostos por semana", "Dias propostos"]), weeks),
@@ -1963,7 +2179,7 @@
         id: "person-" + nextPerson++, code, name: row.name, admissionDate: row.admissionDate, role: row.role, team: row.role,
         salary: row.salary || "", payBasis: row.payBasis || "Mensalista", contractualWeeklyHours: "44", workDaysPerWeek: String(row.days.length),
         hoursPerDay: String(Math.floor(dailyMinutes / 60)), minutesPerDay: String(dailyMinutes % 60), currentScale: row.days.length === 5 ? "5x2" : row.days.length === 6 ? "6x1" : "Personalizada",
-        breakMinutes: row.breakMinutes || "", sundayRotation: "Não", higherEducation: "Não", monthlyCompensation: "", averageOvertime: "", publicContract: "Não",
+        breakMinutes: row.breakMinutes || "", rotatingShift: "Não", sundayRotation: "Não", higherEducation: "Não", monthlyCompensation: "", averageOvertime: "", publicContract: "Não",
         currentDays: row.days.slice(), currentWeekMinutes: DAYS.map((_, day) => row.days.includes(day) && span != null ? dailyMinutes : null), currentShifts,
         currentStart: row.start, currentEnd: row.end, currentBreakMinutes: row.breakMinutes || "0", currentBreakStart: row.breakStart || "",
         proposedWeeks: Array.from({ length: weeks }, () => []), proposedStart: "", proposedEnd: "", proposedBreakMinutes: "", proposedBreakStart: ""
@@ -2162,6 +2378,37 @@
         alternateRowStyles: { fillColor: [248, 248, 244] },
         columnStyles: { 0: { cellWidth: 33 }, 1: { cellWidth: 17 }, 2: { cellWidth: 27 }, 3: { cellWidth: 22 }, 4: { cellWidth: 29 }, 5: { cellWidth: 24 }, 6: { cellWidth: 27 }, 7: { cellWidth: 45 }, 8: { cellWidth: 27 } }
       });
+      const diagnosticRows = participants.map((person) => {
+        const record = employeeDiagnosticRecord(person);
+        const group = { 1: "Grupo 1 · Nada muda", 2: "Grupo 2 · Muda a escala", 3: "Grupo 3 · Horas e escala" }[record.group];
+        const weeklyText = person.currentScale === "12x36"
+          ? formatNumber(record.weeklyHours) + "h/semana em média"
+          : formatNumber(record.weeklyHours) + "h/semana · " + record.currentDaysLabel + " × " + record.averageText;
+        const specialText = record.special.length ? " Atenção especial: " + record.special.join(", ") + "." : "";
+        return [(person.name || "Empregado") + " #" + (person.code || "—"), group,
+          weeklyText + " · " + (person.currentScale || "6x1"), record.recommendations.join(" ") + specialText];
+      });
+      doc.addPage();
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(13);
+      doc.text("Diagnóstico preliminar por empregado", 14, 18);
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(9);
+      doc.text("Marcos de implementação: 42h e dois repousos em 16/12/2026; 40h em 16/12/2027.", 14, 25, { maxWidth: pageWidth - 28 });
+      doc.autoTable({
+        startY: 31,
+        head: [["Empregado", "Grupo", "Jornada atual", "Ajustes indicados"]],
+        body: diagnosticRows.length ? diagnosticRows : [["Nenhum empregado cadastrado", "—", "—", "—"]],
+        theme: "grid", margin: { left: 14, right: 14 },
+        styles: { font: "helvetica", fontSize: 8, cellPadding: 2.5, overflow: "linebreak" },
+        headStyles: { fillColor: [17, 17, 16], textColor: [250, 211, 43], fontStyle: "bold" },
+        alternateRowStyles: { fillColor: [248, 248, 244] },
+        columnStyles: { 0: { cellWidth: 48 }, 1: { cellWidth: 39 }, 2: { cellWidth: 48 }, 3: { cellWidth: 128 } }
+      });
+      let preliminaryNoteY = doc.lastAutoTable.finalY + 7;
+      if (preliminaryNoteY > 185) { doc.addPage(); preliminaryNoteY = 20; }
+      doc.setFontSize(8);
+      doc.text("Leitura preliminar com base nos dados informados. A distribuição 42h em cinco dias de até 8h24 depende da condição prevista na cautelar do STF. Regimes especiais e instrumentos coletivos devem ser conferidos.", 14, preliminaryNoteY, { maxWidth: pageWidth - 28 });
       const config = collectValidation();
       if (!config.errors.length) {
         const currentCoverage = config.coverageEnabled
@@ -2199,7 +2446,7 @@
         doc.text("Cálculo informativo com base nos horários, dias e metas preenchidos. A relação de jornadas equivalentes é uma divisão de horas e não valida uma escala, quadro final ou regra coletiva.", 14, noteY, { maxWidth: pageWidth - 28 });
       } else {
         doc.setFontSize(8);
-        doc.text("Diagnóstico não gerado: complete a operação, os empregados e a escala para incluir a cobertura no relatório.", 14, doc.lastAutoTable.finalY + 8, { maxWidth: pageWidth - 28 });
+        doc.text("A análise operacional de cobertura não foi gerada: complete operação, horários e proposta na aba Escala.", 14, doc.lastAutoTable.finalY + 8, { maxWidth: pageWidth - 28 });
       }
       const slug = normalizedHeader(company.name).replace(/\s+/g, "-").slice(0, 40) || "empresa";
       doc.save("gcont-relatorio-" + slug + ".pdf");
@@ -2246,6 +2493,7 @@
           contractualWeeklyHours: String(person.contractualWeeklyHours || "44"), workDaysPerWeek: String(person.workDaysPerWeek || currentDays.length || "6"),
           hoursPerDay: String(person.hoursPerDay || "7"), minutesPerDay: String(person.minutesPerDay || "20"),
           currentScale: String(person.currentScale || "6x1"), breakMinutes: String(person.breakMinutes || ""),
+          rotatingShift: person.rotatingShift === "Sim" ? "Sim" : "Não",
           sundayRotation: person.sundayRotation === "Sim" ? "Sim" : "Não", higherEducation: person.higherEducation === "Sim" ? "Sim" : "Não",
           monthlyCompensation: String(person.monthlyCompensation || ""), averageOvertime: String(person.averageOvertime || ""),
           publicContract: person.publicContract === "Sim" ? "Sim" : "Não", currentDays,
@@ -2305,6 +2553,10 @@
     });
     const needsCompany = !hasCompany && !["inicio", "empresas"].includes(activeTab);
     $("#companyGate").hidden = !needsCompany;
+    if (activeTab === "diagnostico" && hasCompany) {
+      participants = readPeople();
+      if (participants.length && (!resultExists || !$("#staleMessage").hidden)) calculate();
+    }
     window.scrollTo({ top: 0, behavior: "instant" });
   }
 

@@ -8,11 +8,11 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'none'; media-src 'none'; object-src 'none'; base-uri 'none'">
   <title>Simulador temporário de jornadas | GCONT</title>
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
-  <link rel="stylesheet" href="styles.css?v=20261214-final">
+  <link rel="stylesheet" href="styles.css?v=20261214-match-reference-2">
   <script src="assets/vendor/xlsx.full.min.js" defer></script>
   <script src="assets/vendor/jspdf.umd.min.js" defer></script>
   <script src="assets/vendor/jspdf.plugin.autotable.min.js" defer></script>
-  <script src="app.js?v=20261214-final" defer></script>
+  <script src="app.js?v=20261214-match-reference-2" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
@@ -143,22 +143,15 @@
             <div class="field"><label for="openingTime">Abertura</label><input id="openingTime" type="time" autocomplete="off"></div>
             <div class="field"><label for="closingTime">Fechamento</label><input id="closingTime" type="time" autocomplete="off">
               <span class="field-hint">Se fechar após a meia-noite, informe o horário do dia seguinte.</span></div>
-            <div class="field"><label for="minimumCoverage">Meta padrão de cobertura (opcional)</label>
+            <div class="field"><label for="minimumCoverage">Meta geral de cobertura (opcional)</label>
               <input id="minimumCoverage" type="number" min="1" max="999" step="1" inputmode="numeric" placeholder="Ex.: 3" autocomplete="off">
-              <span class="field-hint">Pessoas simultâneas. Usada nas faixas sem meta específica.</span></div>
+              <span class="field-hint">Pessoas simultâneas. Usada na análise de cobertura.</span></div>
             <div class="field"><label for="referenceHours">Jornada semanal de referência (opcional)</label>
               <input id="referenceHours" type="number" min="1" max="168" step="0.5" inputmode="decimal" placeholder="Horas informadas" autocomplete="off">
               <span class="field-hint">Comparação descritiva, não um limite legal.</span></div>
             <div class="field"><label for="cycleWeeks">Ciclo da escala</label>
               <select id="cycleWeeks"><option value="">Escolha um ciclo</option><option value="1">1 semana</option><option value="2">2 semanas</option><option value="4">4 semanas (ciclo mensal aproximado)</option></select></div>
           </div>
-          <section class="coverage-targets" aria-labelledby="coverageTargetsTitle">
-            <div class="coverage-targets-head"><div><h3 id="coverageTargetsTitle">Meta mínima por faixa</h3>
-              <p>Defina valores por dia e horário. Células vazias usam a meta padrão acima. A meta se repete nas semanas do ciclo.</p></div></div>
-            <div id="coverageTargets" class="coverage-target-container">
-              <div class="coverage-target-empty">Selecione os dias e informe a abertura e o fechamento para montar a grade.</div>
-            </div>
-          </section>
           <p class="inline-note">Dias apresentados de segunda a domingo. Quatro semanas são um ciclo recorrente, não um calendário de datas reais.</p>
         </div>
       </section>

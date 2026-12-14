@@ -17,21 +17,21 @@ O atalho `http://localhost:8080/atual` abre a seção **Escala atual**.
 
 Empresas, CNPJ, nomes, jornadas e salários ficam em memória enquanto a página está aberta. A aplicação não usa banco de dados, cookies, `localStorage`, `sessionStorage` ou `IndexedDB`, não envia os campos e não implementa analytics ou telemetria. A política CSP bloqueia conexões de rede iniciadas pelo JavaScript (`connect-src 'none'`). Atualizar, fechar ou sair da página apaga os dados da sessão.
 
-Os botões de exportação geram arquivos locais somente após ação do usuário. Excel, CSV, PDF e JSON podem conter dados empresariais e pessoais; guarde os arquivos com cuidado. O arquivo Excel inclui abas para empresas, operação, empregados e metas por faixa e pode ser importado novamente. Um arquivo JSON também pode restaurar uma sessão. **Limpar simulação** apaga os empregados, horários e resultados da empresa ativa, mantendo o cadastro das empresas até o fim da sessão.
+Os botões de exportação geram arquivos locais somente após ação do usuário. Excel, CSV, PDF e JSON podem conter dados empresariais e pessoais; guarde os arquivos com cuidado. O arquivo Excel inclui abas para empresas, operação e empregados e pode ser importado novamente. Um arquivo JSON também pode restaurar uma sessão. **Limpar simulação** apaga os empregados, horários e resultados da empresa ativa, mantendo o cadastro das empresas até o fim da sessão.
 
 ## O que a tela oferece
 
 - Parâmetros da operação: dias, abertura, fechamento, pessoas simultâneas necessárias, referência semanal opcional e ciclo de 1, 2 ou 4 semanas.
 - Cadastro de várias empresas em memória, com validação de CNPJ numérico e alfanumérico e parâmetros informados de acordo/convenção por empresa.
 - Cadastro de empregados com nome, código, admissão, cargo, equipe, salário e forma de pagamento.
-- Meta de cobertura variável por dia e faixa horária, com uma meta padrão opcional repetida nas semanas do ciclo.
+- Meta geral opcional de pessoas simultâneas para calcular a demanda e comparar a cobertura nos horários de operação.
 - Descrição da escala atual e proposta por empregado, com dias, horários, intervalo e equipe/turno opcional.
 - Modelos configuráveis 5x2, 6x1, 12x36 e personalizado, com grade editável por semana.
 - Comparação de horas líquidas, dias trabalhados, folgas, valores-hora informativos e cobertura por blocos de uma hora.
 - Checklist de preenchimento, dimensionamento descritivo com demanda, lacunas de cobertura e equivalência horária indicativa.
 - Importação de empregados por planilha, exportação Excel da sessão, CSV, backup JSON e relatório PDF com os dados e a cobertura.
 - Alertas para dados ausentes, cobertura abaixo da meta e divergência entre o modelo escolhido e a grade.
-- Fórmula explícita para a demanda bruta de cobertura: soma da duração de cada faixa multiplicada pela meta informada para aquele dia e horário.
+- Fórmula explícita para a demanda bruta de cobertura: duração da operação multiplicada pela meta geral nos dias selecionados.
 
 ## Premissas e limites
 

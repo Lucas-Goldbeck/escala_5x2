@@ -12,7 +12,6 @@
   let participants = [];
   let nextPerson = 1;
   let resultExists = false;
-  let coverageTargetValues = new Map();
 
   function escapeHtml(value) {
     return String(value == null ? "" : value).replace(/[&<>"']/g, (char) => ({
@@ -121,7 +120,7 @@
     return {
       fields,
       operatingDays: $$("[data-operating-day]:checked").map((input) => Number(input.dataset.operatingDay)),
-      targets: Array.from(coverageTargetValues.entries()),
+      targets: [],
       participants: readPeople(),
       nextPerson
     };
@@ -134,7 +133,6 @@
     $$('[data-operating-day]').forEach((input) => {
       input.checked = (data.operatingDays || []).includes(Number(input.dataset.operatingDay));
     });
-    coverageTargetValues = new Map(data.targets || []);
     participants = (data.participants || []).map((person) => ({
       ...person,
       currentDays: (person.currentDays || []).slice(),
@@ -142,7 +140,6 @@
     }));
     nextPerson = Number(data.nextPerson) || participants.length + 1;
     resultExists = false;
-    renderCoverageTargets();
     renderParticipants();
     $("#results").innerHTML = "";
     $("#results").hidden = true;
@@ -623,45 +620,6 @@
     return day + "|" + start;
   }
 
-  function renderCoverageTargets() {
-    const target = $("#coverageTargets");
-    if (!target) return;
-    $$("[data-coverage-target]").forEach((input) => {
-      coverageTargetValues.set(
-        coverageTargetKey(Number(input.dataset.targetDay), Number(input.dataset.targetStart)), input.value
-      );
-    });
-    const operatingDays = $$("[data-operating-day]:checked").map((input) => Number(input.dataset.operatingDay));
-    const slots = operationSlots();
-    if (!operatingDays.length || !slots.length) {
-      target.innerHTML = '<div class="coverage-target-empty">Selecione os dias e informe a abertura e o fechamento para montar a grade.</div>';
-      return;
-    }
-
-    const defaultValue = $("#minimumCoverage").value;
-    const placeholder = defaultValue || "Meta padrão";
-    const headings = operatingDays.map((day) => "<th scope=\"col\">" + DAYS[day] + "</th>").join("");
-    const rows = slots.map((slot) => {
-      const cells = operatingDays.map((day) => {
-        const key = coverageTargetKey(day, slot.start);
-        const value = coverageTargetValues.has(key) ? coverageTargetValues.get(key) : "";
-        const label = "Meta mínima: " + DAY_FULL[day] + ", " + slot.label;
-        return '<td><input type="number" min="1" max="999" step="1" inputmode="numeric"' +
-          ' data-coverage-target data-target-day="' + day + '" data-target-start="' + slot.start + '"' +
-          ' aria-label="' + escapeHtml(label) + '" placeholder="' + escapeHtml(placeholder) + '" value="' +
-          escapeHtml(value) + '" autocomplete="off"></td>';
-      }).join("");
-      return "<tr><th scope=\"row\">" + slot.label + "</th>" + cells + "</tr>";
-    }).join("");
-    target.innerHTML = '<div class="coverage-target-scroll"><table class="coverage-target-table"><thead><tr>' +
-      '<th scope="col">Faixa horária</th>' + headings + "</tr></thead><tbody>" + rows + "</tbody></table></div>";
-  }
-
-  function updateCoverageTargetPlaceholders() {
-    const value = $("#minimumCoverage").value || "Meta padrão";
-    $$("[data-coverage-target]").forEach((input) => { input.placeholder = value; });
-  }
-
   function coverageFor(type, day, week, weeks, slot, scheduleById) {
     let coverage = 0;
     participants.forEach((person) => {
@@ -689,6 +647,10 @@
       if (covered) coverage += 1;
     });
     return coverage;
+  }
+
+  function emptyCoverage() {
+    return { rows: [], gaps: 0, deficit: 0, worst: 0, evaluated: 0 };
   }
 
   function buildCoverage(type, operatingDays, weeks, slots, scheduleById, targets) {
@@ -730,28 +692,12 @@
     const slots = operationSlots();
     if (!operatingDays.length) errors.push("Selecione os dias em que a operação funciona.");
     if (open == null || close == null || open === close) errors.push("Informe horários de abertura e fechamento diferentes.");
-    if (targetText && !defaultTargetValid) errors.push("A meta padrão precisa ser um número inteiro entre 1 e 999.");
+    if (targetText && !defaultTargetValid) errors.push("A meta geral de cobertura precisa ser um n?mero inteiro entre 1 e 999.");
 
-    const enteredTargets = new Map($$("[data-coverage-target]").map((input) => [
-      coverageTargetKey(Number(input.dataset.targetDay), Number(input.dataset.targetStart)), input.value.trim()
-    ]));
     const targets = new Map();
-    let missingTargets = 0;
-    let invalidTargets = 0;
-    operatingDays.forEach((day) => slots.forEach((slot) => {
-      const key = coverageTargetKey(day, slot.start);
-      const entered = enteredTargets.get(key) || "";
-      const specificTarget = entered === "" ? null : number(entered);
-      if (entered !== "" && (specificTarget == null || specificTarget < 1 || specificTarget > 999 || !Number.isInteger(specificTarget))) {
-        invalidTargets += 1;
-        return;
-      }
-      const resolvedTarget = entered !== "" ? specificTarget : (defaultTargetValid ? defaultTarget : null);
-      if (resolvedTarget == null) missingTargets += 1;
-      else targets.set(key, resolvedTarget);
+    if (defaultTargetValid) operatingDays.forEach((day) => slots.forEach((slot) => {
+      targets.set(coverageTargetKey(day, slot.start), defaultTarget);
     }));
-    if (invalidTargets) errors.push("Corrija " + invalidTargets + " meta(s) por faixa; use números inteiros entre 1 e 999.");
-    if (missingTargets) errors.push("Defina uma meta padrão ou preencha as " + missingTargets + " faixa(s) sem meta de cobertura.");
     if (!weeks) errors.push("Escolha o ciclo da simulação.");
     if (!model) errors.push("Escolha o modelo da nova escala.");
     if (!participants.length) errors.push("Adicione ao menos um código temporário.");
@@ -803,10 +749,13 @@
     });
 
     if (errors.length) return { errors, warnings };
-    return { errors, warnings, operatingDays, weeks, targets, model, slots, currentSchedules, proposedSchedules };
+    return { errors, warnings, operatingDays, weeks, targets, coverageEnabled: defaultTargetValid, model, slots, currentSchedules, proposedSchedules };
   }
 
   function renderCoverageTable(currentCoverage, proposedCoverage) {
+    if (!currentCoverage.rows.length) {
+      return '<div class="coverage-empty-note">Informe a meta geral de cobertura para exibir a comparação por horário.</div>';
+    }
     const proposed = new Map(proposedCoverage.rows.map((row) => [row.day + "|" + row.slot.start, row]));
     const rows = currentCoverage.rows.map((row) => {
       const next = proposed.get(row.day + "|" + row.slot.start);
@@ -880,33 +829,34 @@
   }
 
   function demandHoursFor(config) {
+    if (!config.coverageEnabled) return null;
     return config.operatingDays.reduce((dayTotal, day) => dayTotal +
       config.slots.reduce((slotTotal, slot) => slotTotal +
         (slot.end - slot.start) / 60 * config.targets.get(coverageTargetKey(day, slot.start)), 0), 0);
   }
 
   function renderDimensioningSummary(config) {
-    const currentCoverage = buildCoverage("current", config.operatingDays, config.weeks,
-      config.slots, config.currentSchedules, config.targets);
-    const proposedCoverage = buildCoverage("proposed", config.operatingDays, config.weeks,
-      config.slots, config.proposedSchedules, config.targets);
+    const currentCoverage = config.coverageEnabled ? buildCoverage("current", config.operatingDays, config.weeks,
+      config.slots, config.currentSchedules, config.targets) : emptyCoverage();
+    const proposedCoverage = config.coverageEnabled ? buildCoverage("proposed", config.operatingDays, config.weeks,
+      config.slots, config.proposedSchedules, config.targets) : emptyCoverage();
     const demandHours = demandHoursFor(config);
     const weeklyReference = number($("#referenceHours").value);
-    const equivalentSchedules = weeklyReference && weeklyReference > 0 ? demandHours / weeklyReference : null;
-    const uncoveredPersonHours = proposedCoverage.rows.reduce((sum, row) =>
-      sum + row.totalMissing * (row.slot.end - row.slot.start) / 60, 0) / config.weeks;
-    const peakTarget = config.targets.size ? Math.max.apply(null, Array.from(config.targets.values())) : 0;
+    const equivalentSchedules = demandHours != null && weeklyReference && weeklyReference > 0 ? demandHours / weeklyReference : null;
+    const uncoveredPersonHours = config.coverageEnabled ? proposedCoverage.rows.reduce((sum, row) =>
+      sum + row.totalMissing * (row.slot.end - row.slot.start) / 60, 0) / config.weeks : null;
+    const peakTarget = config.coverageEnabled ? Math.max.apply(null, Array.from(config.targets.values())) : null;
     return '<div class="dimensioning-result"><div class="dimensioning-metrics"><article class="dimensioning-metric"><span>Equipe cadastrada</span><strong>' +
       participants.length + '</strong><small>Empregados na empresa ativa</small></article><article class="dimensioning-metric"><span>Demanda de cobertura</span><strong>' +
-      formatNumber(demandHours) + ' h-pessoa/sem.</strong><small>Soma das horas simultâneas por faixa</small></article><article class="dimensioning-metric"><span>Jornadas equivalentes</span><strong>' +
+      (demandHours == null ? '—' : formatNumber(demandHours) + ' h-pessoa/sem.') + '</strong><small>' + (config.coverageEnabled ? 'Soma das horas simultâneas por faixa' : 'Informe a meta geral de cobertura') + '</small></article><article class="dimensioning-metric"><span>Jornadas equivalentes</span><strong>' +
       (equivalentSchedules == null ? '—' : formatNumber(equivalentSchedules, 1)) + '</strong><small>' +
       (equivalentSchedules == null ? 'Informe a jornada semanal de referência' : 'Relação matemática com ' + formatNumber(weeklyReference) + ' h/semana') +
       '</small></article><article class="dimensioning-metric"><span>Horas-pessoa em falta</span><strong>' +
-      formatNumber(uncoveredPersonHours) + ' h/sem.</strong><small>Déficit acumulado na proposta, semana média</small></article><article class="dimensioning-metric"><span>Meta simultânea máxima</span><strong>' +
-      peakTarget + '</strong><small>Pessoas necessárias ao mesmo tempo na faixa de maior demanda</small></article><article class="dimensioning-metric"><span>Faixas abaixo da meta</span><strong>' +
-      proposedCoverage.gaps + '</strong><small>De ' + proposedCoverage.evaluated + ' blocos semanais · escala atual: ' + currentCoverage.gaps + ' lacunas</small></article></div>' +
+      (uncoveredPersonHours == null ? '—' : formatNumber(uncoveredPersonHours) + ' h/sem.') + '</strong><small>' + (config.coverageEnabled ? 'Déficit acumulado na proposta, semana média' : 'Informe a meta geral de cobertura') + '</small></article><article class="dimensioning-metric"><span>Meta simultânea máxima</span><strong>' +
+      (peakTarget == null ? '—' : peakTarget) + '</strong><small>Pessoas necessárias ao mesmo tempo na faixa de maior demanda</small></article><article class="dimensioning-metric"><span>Faixas abaixo da meta</span><strong>' +
+      (config.coverageEnabled ? proposedCoverage.gaps : '—') + '</strong><small>' + (config.coverageEnabled ? 'De ' + proposedCoverage.evaluated + ' blocos semanais · escala atual: ' + currentCoverage.gaps + ' lacunas' : 'Cobertura não calculada sem meta') + '</small></article></div>' +
       '<div class="result-section"><div class="result-section-head"><h3>Cobertura por horário</h3><p>Menor cobertura simultânea encontrada entre as semanas do ciclo.</p></div>' +
-      renderCoverageTable(currentCoverage, proposedCoverage) + '</div><p class="calculation-note">A relação em jornadas equivalentes é apenas demanda de horas dividida pela referência semanal informada. Ela não monta uma escala nem considera descansos, intervalos, ausências ou regras coletivas. Use a tabela de cobertura para localizar faixas que precisam de ajuste.</p></div>';
+      renderCoverageTable(currentCoverage, proposedCoverage) + '</div><p class="calculation-note">A relação em jornadas equivalentes é apenas demanda de horas dividida pela referência semanal informada. Ela não monta uma escala nem considera descansos, intervalos, ausências ou regras coletivas. ' + (config.coverageEnabled ? 'Use a tabela de cobertura para localizar faixas que precisam de ajuste.' : 'Informe a meta geral para calcular a cobertura.') + '</p></div>';
   }
 
   function renderChecklist() {
@@ -915,8 +865,9 @@
     const company = currentCompany();
     const operatingDays = $$('[data-operating-day]:checked').length;
     const timeRangeReady = parseTime($("#openingTime").value) != null && parseTime($("#closingTime").value) != null;
-    const coverageReady = Boolean($("#minimumCoverage").value) ||
-      ($$('[data-coverage-target]').length > 0 && $$('[data-coverage-target]').every((input) => input.value.trim() !== ""));
+    const targetText = $("#minimumCoverage").value.trim();
+    const targetValue = number(targetText);
+    const coverageReady = !targetText || (targetValue != null && targetValue >= 1 && targetValue <= 999 && Number.isInteger(targetValue));
     const employeesReady = participants.length > 0 && participants.every((person) => person.name && person.code);
     const currentReady = participants.length > 0 && participants.every((person) => person.currentDays.length && person.currentStart && person.currentEnd && person.currentBreakMinutes !== "");
     const proposalReady = Boolean($("#scaleTemplate").value && cycleCount()) && participants.length > 0 &&
@@ -928,7 +879,7 @@
       [Boolean(company && (!company.cnpj || validCnpj(company.cnpj))), "CNPJ conferido", company && company.cnpj ? company.cnpj : "Campo opcional"],
       [employeesReady, "Empregados identificados", participants.length ? participants.length + " registro(s) na empresa ativa" : "Adicione pelo menos um empregado"],
       [currentReady, "Jornadas atuais preenchidas", currentReady ? "Dias, entrada, saída e intervalo informados" : "Complete a jornada atual de cada empregado"],
-      [Boolean(operatingDays && timeRangeReady && coverageReady), "Operação e meta configuradas", operatingDays && timeRangeReady && coverageReady ? "Dias, horários e cobertura informados" : "Defina dias, horários e uma meta de cobertura"],
+      [Boolean(operatingDays && timeRangeReady && coverageReady), "Operação e meta configuradas", operatingDays && timeRangeReady && coverageReady ? (targetText ? "Dias, horários e meta geral informados" : "Dias e horários informados; meta geral opcional") : "Defina dias e horários e confira a meta geral"],
       [proposalReady, "Nova escala configurada", proposalReady ? "Modelo, ciclo e dias de trabalho preenchidos" : "Escolha o modelo e complete a grade proposta"],
       [diagnosisReady, "Diagnóstico atualizado", diagnosisReady ? "Resultados correspondem aos dados atuais" : "Gere o diagnóstico após preencher os dados"]
     ];
@@ -957,6 +908,10 @@
 
   function renderAlerts(config, currentCoverage, proposedCoverage) {
     const items = [];
+    if (!config.coverageEnabled) items.push({
+      kind: "notice", title: "Cobertura sem meta informada",
+      text: "A comparação de jornadas foi calculada. Informe a meta geral de cobertura para analisar horários e dimensionamento."
+    });
     if (currentCoverage.gaps) items.push({
       kind: "notice", title: "A escala atual tem lacunas de cobertura",
       text: currentCoverage.gaps + " intervalo(s) abaixo da meta; déficit acumulado de " +
@@ -987,13 +942,11 @@
     const proposedSum = participants.reduce((sum, person) =>
       sum + weeklyHours(person, "proposed", config.proposedSchedules, config.weeks), 0);
     const delta = proposedSum - currentSum;
-    const currentCoverage = buildCoverage("current", config.operatingDays, config.weeks,
-      config.slots, config.currentSchedules, config.targets);
-    const proposedCoverage = buildCoverage("proposed", config.operatingDays, config.weeks,
-      config.slots, config.proposedSchedules, config.targets);
-    const demandHours = config.operatingDays.reduce((dayTotal, day) => dayTotal +
-      config.slots.reduce((slotTotal, slot) => slotTotal +
-        (slot.end - slot.start) / 60 * config.targets.get(coverageTargetKey(day, slot.start)), 0), 0);
+    const currentCoverage = config.coverageEnabled ? buildCoverage("current", config.operatingDays, config.weeks,
+      config.slots, config.currentSchedules, config.targets) : emptyCoverage();
+    const proposedCoverage = config.coverageEnabled ? buildCoverage("proposed", config.operatingDays, config.weeks,
+      config.slots, config.proposedSchedules, config.targets) : emptyCoverage();
+    const demandHours = demandHoursFor(config);
 
     return '<div class="results-content"><div class="result-summary-grid">' +
       '<article class="metric-card"><span>Horas atuais somadas</span><strong>' +
@@ -1004,7 +957,7 @@
       (delta > 0 ? "delta-up" : delta < 0 ? "delta-down" : "") + '">' +
       (delta > 0 ? "+" : "") + formatNumber(delta) + ' h</strong><small>Proposta menos atual</small></article>' +
       '<article class="metric-card"><span>Blocos abaixo da meta</span><strong>' +
-      proposedCoverage.gaps + '</strong><small>Proposta · de ' + proposedCoverage.evaluated + " blocos</small></article></div>" +
+      (config.coverageEnabled ? proposedCoverage.gaps : '—') + '</strong><small>' + (config.coverageEnabled ? 'Proposta · de ' + proposedCoverage.evaluated + " blocos" : 'Informe a meta geral de cobertura') + '</small></article></div>' +
       '<div class="result-section"><div class="result-section-head"><h3>Alertas da simulação</h3>' +
       "<p>As mensagens explicam a meta e os valores considerados.</p></div>" +
       renderAlerts(config, currentCoverage, proposedCoverage) + "</div>" +
@@ -1019,19 +972,18 @@
       "<p>Mostra o menor número simultâneo entre as semanas. Se um intervalo cruzar qualquer parte do bloco, a pessoa não conta nesse bloco.</p></div>" +
       renderCoverageTable(currentCoverage, proposedCoverage) + "</div>" +
       '<div class="result-grid-bottom"><article class="formula-card"><p class="eyebrow">DEMANDA BRUTA DE COBERTURA</p>' +
-      "<h3>" + formatNumber(demandHours) + " horas-pessoa/semana</h3>" +
-      "<p>Somatório das faixas informadas, considerando a duração e a meta de cada horário em cada dia selecionado.</p>" +
-      '<div class="formula-line">Σ (duração da faixa × meta da faixa) = ' +
-      formatNumber(demandHours) + " horas-pessoa/semana</div>" +
+      "<h3>" + (demandHours == null ? "Meta geral não informada" : formatNumber(demandHours) + " horas-pessoa/semana") + "</h3>" +
+      "<p>" + (config.coverageEnabled ? "Horas de funcionamento multiplicadas pela meta geral de pessoas simultâneas, nos dias selecionados." : "Informe uma meta geral de pessoas simultâneas para calcular a demanda de cobertura.") + "</p>" +
+      '<div class="formula-line">' + (config.coverageEnabled ? 'duração da operação × meta geral = ' + formatNumber(demandHours) + " horas-pessoa/semana" : 'Sem meta geral, a comparação de cobertura fica sem cálculo.') + '</div>' +
       "<small>Demanda matemática informativa; não converte automaticamente em quadro de pessoas.</small></article>" +
       '<article class="unavailable-card"><span class="unavailable-tag">Referência descritiva</span>' +
       "<h3>Quadro final e custos</h3><p>A equivalência horária ajuda a visualizar a demanda, mas não determina o quadro necessário nem estima custos. A cobertura depende dos turnos, descansos, intervalos e condições informadas.</p></article></div>" +
       '<div class="assumptions-box"><strong>Premissas usadas</strong><span>Dias: ' +
       config.operatingDays.map((day) => DAYS[day]).join(", ") + " · Operação: " +
       escapeHtml($("#openingTime").value) + "–" + escapeHtml($("#closingTime").value) +
-      " · Meta: " + ( $("#minimumCoverage").value
-        ? "padrão de " + escapeHtml($("#minimumCoverage").value) + " pessoa(s), com valores por faixa"
-        : "definida por faixa") + ", repetida nas semanas do ciclo · Ciclo: " + config.weeks +
+      " · Meta geral: " + ( $("#minimumCoverage").value
+        ? escapeHtml($("#minimumCoverage").value) + " pessoa(s) simultânea(s)"
+        : "não informada") + " · Ciclo: " + config.weeks +
       (config.weeks === 1 ? " semana" : " semanas") + " · Modelo: " +
       escapeHtml($("#scaleTemplate").selectedOptions[0].textContent) + ".</span>" +
       "<span>Horas líquidas = (saída − entrada, com ajuste de virada do dia − intervalo) × dias trabalhados; proposta é a média do ciclo.</span>" +
@@ -1077,15 +1029,12 @@
     participants = [];
     nextPerson = 1;
     resultExists = false;
-    coverageTargetValues = new Map();
     const workspace = $("#simulador");
     $$("input", workspace).forEach((input) => {
       if (input.type === "checkbox") input.checked = false;
       else input.value = "";
     });
     $$("select", workspace).forEach((select) => { select.selectedIndex = 0; });
-    renderCoverageTargets();
-    coverageTargetValues.clear();
     $("#results").innerHTML = "";
     $("#results").hidden = true;
     $("#resultEmpty").hidden = false;
@@ -1183,11 +1132,9 @@
       const companyHeaders = ["Empresa", "CNPJ", "Atividade", "Data da virada", "Prevê 12x36?", "Compensa repousos?", "Divisor", "Autoriza jornada estendida?", "Adicional de hora extra (%)", "Empresa ativa"];
       const operationHeaders = ["Empresa", "CNPJ", "Dias de funcionamento", "Abertura", "Fechamento", "Meta padrão", "Jornada semanal referência", "Ciclo da escala (semanas)", "Modelo de escala", "Entrada padrão", "Saída padrão", "Intervalo padrão (min)", "Início padrão do intervalo", "Defasagem inicial (dias)", "Deslocamento semanal (dias)"];
       const employeeHeaders = ["Empresa", "CNPJ", "Nome", "Código", "Data de admissão", "Cargo", "Equipe / turno", "Salário base", "Forma de pagamento", "Dias atuais", "Entrada atual", "Saída atual", "Intervalo atual (min)", "Início intervalo atual", "Semanas propostas (JSON)", "Entrada proposta", "Saída proposta", "Intervalo proposto (min)", "Início intervalo proposto"];
-      const targetHeaders = ["Empresa", "CNPJ", "Dia índice", "Dia", "Minutos desde meia-noite", "Meta de pessoas simultâneas"];
       const companyRows = [];
       const operationRows = [];
       const employeeRows = [];
-      const targetRows = [];
       companies.forEach((company) => {
         const workspace = workspaces.get(company.id) || emptyWorkspace();
         const fields = workspace.fields || {};
@@ -1216,22 +1163,13 @@
           "Saída proposta": person.proposedEnd || "", "Intervalo proposto (min)": person.proposedBreakMinutes || "",
           "Início intervalo proposto": person.proposedBreakStart || ""
         }));
-        (workspace.targets || []).forEach((entry) => {
-          const parts = String(entry[0]).split("|");
-          if (parts.length !== 2 || entry[1] === "") return;
-          const day = Number(parts[0]);
-          const start = Number(parts[1]);
-          if (!Number.isInteger(day) || !Number.isFinite(start)) return;
-          targetRows.push({ "Empresa": company.name, "CNPJ": cnpj, "Dia índice": day, "Dia": DAYS[day] || "", "Minutos desde meia-noite": start, "Meta de pessoas simultâneas": entry[1] });
-        });
       });
       const book = window.XLSX.utils.book_new();
       addWorkbookSheet(book, "Empresas", companyRows, companyHeaders);
       addWorkbookSheet(book, "Operação", operationRows, operationHeaders);
       addWorkbookSheet(book, "Empregados", employeeRows, employeeHeaders);
-      addWorkbookSheet(book, "Metas por faixa", targetRows, targetHeaders);
       window.XLSX.writeFile(book, "gcont-empresas-empregados-escalas.xlsx", { compression: true });
-      setMessage("documentMessage", "Arquivo Excel gerado com empresas, operação, empregados e metas por faixa.", "success");
+      setMessage("documentMessage", "Arquivo Excel gerado com empresas, operação e empregados.", "success");
     } catch (error) {
       setMessage("documentMessage", "Não foi possível gerar o Excel: " + (error.message || "erro inesperado"), "error");
     }
@@ -1416,17 +1354,6 @@
             proposedBreakStart: workbookTime(workbookValue(row, ["Início intervalo proposto", "Início do intervalo proposto"]))
           });
         });
-        const targetsSheet = findSheet("Metas por faixa");
-        (targetsSheet ? targetsSheet.rows : []).forEach((row) => {
-          const company = matchCompany(row);
-          if (!company) return;
-          const day = Number(workbookValue(row, ["Dia índice", "Índice do dia"]));
-          const start = Number(workbookValue(row, ["Minutos desde meia-noite", "Minuto inicial"]));
-          const target = workbookNumber(workbookValue(row, ["Meta de pessoas simultâneas", "Meta", "Pessoas simultâneas"]));
-          if (Number.isInteger(day) && day >= 0 && day <= 6 && Number.isFinite(start) && target !== "") {
-            company.workspace.targets.push([coverageTargetKey(day, start), target]);
-          }
-        });
         importedCompanies.forEach((company) => {
           company.workspace = sanitizeWorkspace(company.workspace);
           company.workspace.nextPerson = company.workspace.participants.length + 1;
@@ -1531,7 +1458,7 @@
       const operatingDays = $$('[data-operating-day]:checked').map((input) => DAYS[Number(input.dataset.operatingDay)]).join(", ") || "não informados";
       const cycleLabel = fields.cycleWeeks ? fields.cycleWeeks + (fields.cycleWeeks === "1" ? " semana" : " semanas") : "não definido";
       doc.text("Dias: " + operatingDays + "  |  Horário: " + (fields.openingTime || "—") + "–" + (fields.closingTime || "—") +
-        "  |  Meta padrão: " + (fields.minimumCoverage || "por faixa") + "  |  Ciclo: " + cycleLabel + "  |  Modelo: " + (fields.scaleTemplate || "não definido"), 14, 71, { maxWidth: pageWidth - 28 });
+        "  |  Meta geral: " + (fields.minimumCoverage || "não informada") + "  |  Ciclo: " + cycleLabel + "  |  Modelo: " + (fields.scaleTemplate || "não definido"), 14, 71, { maxWidth: pageWidth - 28 });
       const employeeRows = participants.map((person) => {
         const currentDays = (person.currentDays || []).map((day) => DAYS[day]).join(", ") || "—";
         const proposalWeeks = (person.proposedWeeks || []).map((week, index) => "S" + (index + 1) + ": " + week.map((day) => DAYS[day]).join(", ")).join("\n") || "—";
@@ -1550,19 +1477,23 @@
       });
       const config = collectValidation();
       if (!config.errors.length) {
-        const currentCoverage = buildCoverage("current", config.operatingDays, config.weeks, config.slots, config.currentSchedules, config.targets);
-        const proposedCoverage = buildCoverage("proposed", config.operatingDays, config.weeks, config.slots, config.proposedSchedules, config.targets);
+        const currentCoverage = config.coverageEnabled
+          ? buildCoverage("current", config.operatingDays, config.weeks, config.slots, config.currentSchedules, config.targets)
+          : emptyCoverage();
+        const proposedCoverage = config.coverageEnabled
+          ? buildCoverage("proposed", config.operatingDays, config.weeks, config.slots, config.proposedSchedules, config.targets)
+          : emptyCoverage();
         const demand = demandHoursFor(config);
         const reference = number(fields.referenceHours);
-        const equivalent = reference && reference > 0 ? formatNumber(demand / reference, 1) : "não informadas";
+        const equivalent = demand != null && reference && reference > 0 ? formatNumber(demand / reference, 1) : "não informadas";
         doc.addPage();
         doc.setFont("helvetica", "bold");
         doc.setFontSize(13);
         doc.text("Diagnóstico e dimensionamento descritivo", 14, 18);
         doc.setFont("helvetica", "normal");
         doc.setFontSize(9);
-        doc.text("Demanda: " + formatNumber(demand) + " h-pessoa/semana  |  Jornadas equivalentes pela referência: " + equivalent +
-          "  |  Lacunas propostas: " + proposedCoverage.gaps + "  |  Lacunas atuais: " + currentCoverage.gaps, 14, 25, { maxWidth: pageWidth - 28 });
+        doc.text("Demanda: " + (demand == null ? "meta geral não informada" : formatNumber(demand) + " h-pessoa/semana") + "  |  Jornadas equivalentes pela referência: " + equivalent +
+          "  |  Lacunas propostas: " + (config.coverageEnabled ? proposedCoverage.gaps : "—") + "  |  Lacunas atuais: " + (config.coverageEnabled ? currentCoverage.gaps : "—"), 14, 25, { maxWidth: pageWidth - 28 });
         const coverageRows = currentCoverage.rows.map((row, index) => {
           const next = proposedCoverage.rows[index];
           return [DAY_FULL[row.day], row.slot.label, row.target, row.minimum, next.minimum, Math.max(0, row.target - next.minimum)];
@@ -1570,7 +1501,7 @@
         doc.autoTable({
           startY: 32,
           head: [["Dia", "Faixa", "Meta simultânea", "Atual · mínimo", "Proposta · mínimo", "Falta na proposta"]],
-          body: coverageRows,
+          body: coverageRows.length ? coverageRows : [["—", "Informe a meta geral de cobertura", "—", "—", "—", "—"]],
           theme: "grid", margin: { left: 14, right: 14 }, styles: { font: "helvetica", fontSize: 8, cellPadding: 2.5 },
           headStyles: { fillColor: [17, 17, 16], textColor: [250, 211, 43], fontStyle: "bold" },
           alternateRowStyles: { fillColor: [248, 248, 244] }
@@ -1609,7 +1540,7 @@
     return {
       fields,
       operatingDays: Array.isArray(data.operatingDays) ? data.operatingDays.map(Number).filter((day) => Number.isInteger(day) && day >= 0 && day <= 6) : [],
-      targets: Array.isArray(data.targets) ? data.targets.filter((entry) => Array.isArray(entry) && entry.length === 2).map((entry) => [String(entry[0]), String(entry[1])]) : [],
+      targets: [],
       participants: participantsData.map((person, index) => ({
         id: "person-" + (index + 1), code: String(person.code || ""), name: String(person.name || ""),
         admissionDate: String(person.admissionDate || ""), role: String(person.role || ""), team: String(person.team || ""),
@@ -1755,7 +1686,6 @@
       return;
     }
     if (target.id === "cycleWeeks") { resizeCycle(); return; }
-    if (target.matches("#openingTime, #closingTime, [data-operating-day]")) renderCoverageTargets();
     if (target.matches("[data-current-day], [data-proposed-week], [data-operating-day], #scaleTemplate")) {
       participants = readPeople();
       renderCalendar();
@@ -1767,14 +1697,6 @@
     const target = event.target;
     if (target.id === "companyCnpj") { target.value = formatCnpj(target.value); return; }
     if (!target.matches("input, select") || !target.closest("#simulador")) return;
-    if (target.matches("#openingTime, #closingTime")) renderCoverageTargets();
-    if (target.id === "minimumCoverage") updateCoverageTargetPlaceholders();
-    if (target.matches("[data-coverage-target]")) {
-      coverageTargetValues.set(
-        coverageTargetKey(Number(target.dataset.targetDay), Number(target.dataset.targetStart)),
-        target.value
-      );
-    }
     if (target.closest(".participant-card")) {
       participants = readPeople();
       renderCalendar();
@@ -1790,7 +1712,6 @@
   });
   initializeBrandImages();
   fillCompanyForm(null);
-  renderCoverageTargets();
   renderParticipants();
   renderCompanies();
   syncFlowNavToScroll();

@@ -1032,6 +1032,11 @@
     const currentSchedules = new Map();
     const proposedSchedules = new Map();
     const warnings = [];
+    const missingCurrent = [];
+    const incompleteCurrent = [];
+    const missingProposalDays = [];
+    const missingProposalHours = [];
+    const shortList = (items) => items.slice(0, 5).join(", ") + (items.length > 5 ? " e mais " + (items.length - 5) : "");
     participants.forEach((person) => {
       const code = person.code || "sem código";
       if (!person.name) errors.push(code + ": informe o nome do empregado.");
@@ -1040,14 +1045,23 @@
       if (codes.has(normalizedCode)) errors.push("O código " + person.code + " está repetido.");
       codes.add(normalizedCode);
       if (!person.currentDays.length) errors.push(code + ": selecione os dias da escala atual.");
-      if (person.proposedWeeks.length !== weeks || person.proposedWeeks.some((days) => !days.length)) {
-        errors.push(code + ": selecione ao menos um dia de trabalho em cada semana proposta.");
+      if (weeks && (person.proposedWeeks.length !== weeks || person.proposedWeeks.some((days) => !days.length))) {
+        missingProposalDays.push(code);
       }
       const currentByDay = person.currentDays.map((day) => ({ day, schedule: effectiveSchedule(person, "current", day) }));
       const current = currentByDay.length ? currentByDay[0].schedule : effectiveSchedule(person, "current");
       const proposed = effectiveSchedule(person, "proposed");
-      currentByDay.forEach(({ day, schedule }) => validateSchedule(schedule, code + " · " + DAYS[day] + " · escala atual", errors));
-      validateSchedule(proposed, code + " · proposta", errors);
+      const currentHasAnyTime = currentByDay.some(({ schedule }) => schedule.start || schedule.end);
+      if (!currentHasAnyTime && currentByDay.length) {
+        missingCurrent.push(code);
+      } else {
+        currentByDay.forEach(({ day, schedule }) => {
+          if (!schedule.start && !schedule.end) incompleteCurrent.push(code + " · " + DAYS[day]);
+          else validateSchedule(schedule, code + " · " + DAYS[day] + " · escala atual", errors);
+        });
+      }
+      if (!proposed.start && !proposed.end) missingProposalHours.push(code);
+      else validateSchedule(proposed, code + " · proposta", errors);
       currentSchedules.set(person.id, current);
       proposedSchedules.set(person.id, proposed);
 
@@ -1063,6 +1077,15 @@
         warnings.push(code + ": o modelo selecionado é 12x36, mas o turno informado não tem 12 horas de relógio.");
       }
     });
+
+    if (missingCurrent.length) errors.push("Horários atuais ausentes em " + missingCurrent.length + " empregado(s) (" +
+      shortList(missingCurrent) + "). Preencha entrada e saída por dia na aba Escala.");
+    if (incompleteCurrent.length) errors.push("Há " + incompleteCurrent.length + " dia(s) sem horário atual (" +
+      shortList(incompleteCurrent) + "). Complete a tabela de horários atuais na aba Escala.");
+    if (missingProposalDays.length) errors.push("A grade proposta está sem dias de trabalho em " + missingProposalDays.length +
+      " empregado(s) (" + shortList(missingProposalDays) + "). Aplique um modelo ou marque os dias na aba Escala.");
+    if (missingProposalHours.length) errors.push("Horários da nova escala ausentes em " + missingProposalHours.length +
+      " empregado(s) (" + shortList(missingProposalHours) + "). Informe entrada e saída padrão na aba Escala.");
 
     const referenceHours = number($("#referenceHours").value);
     if (referenceHours != null && referenceHours <= 0) errors.push("A jornada semanal de referência precisa ser maior que zero.");
@@ -1331,8 +1354,14 @@
     participants = readPeople();
     const config = collectValidation();
     if (config.errors.length) {
-      $("#results").innerHTML = '<div class="validation-panel"><h3>Complete os dados para calcular</h3><ul>' +
-        config.errors.map((message) => "<li>" + escapeHtml(message) + "</li>").join("") + "</ul></div>";
+      const visibleErrors = config.errors.slice(0, 12);
+      const hiddenErrors = config.errors.length - visibleErrors.length;
+      $("#results").innerHTML = '<div class="validation-panel"><h3>Faltam dados para gerar o diagnóstico</h3>' +
+        '<p>Revise os itens abaixo. A lista mostra até 12 pendências por vez.</p><ul>' +
+        visibleErrors.map((message) => "<li>" + escapeHtml(message) + "</li>").join("") + "</ul>" +
+        (hiddenErrors ? '<p class="validation-overflow">E mais ' + hiddenErrors + ' pendência(s). Abra as abas indicadas para revisar os dados.</p>' : "") +
+        '<div class="validation-actions"><button type="button" class="button button-outline-dark" data-open-tab="empregados">Revisar empregados</button>' +
+        '<button type="button" class="button button-yellow" data-open-tab="escala">Abrir operação e escala</button></div></div>';
       $("#results").hidden = false;
       $("#resultEmpty").hidden = true;
       $("#staleMessage").hidden = true;
@@ -1559,9 +1588,33 @@
     if (value == null || value === "") return "";
     if (typeof value === "number") return Number.isFinite(value) ? String(value) : "";
     let text = String(value).trim().replace(/R\$|\s/gi, "").replace(/[^0-9,.-]/g, "");
-    if (text.includes(",")) text = text.replace(/\./g, "").replace(",", ".");
+    if (text.includes(",") && text.includes(".")) {
+      text = text.lastIndexOf(",") > text.lastIndexOf(".")
+        ? text.replace(/\./g, "").replace(",", ".")
+        : text.replace(/,/g, "");
+    } else if (/^-?\d{1,3}(?:,\d{3})+$/.test(text)) text = text.replace(/,/g, "");
+    else if (text.includes(",")) text = text.replace(",", ".");
+    else if (/^-?\d{1,3}(?:\.\d{3})+$/.test(text)) text = text.replace(/\./g, "");
     const numeric = Number(text);
     return Number.isFinite(numeric) ? String(numeric) : "";
+  }
+
+  function workbookMinutes(value) {
+    if (typeof value === "number") return Number.isFinite(value) ? String(value) : "";
+    const text = workbookText(value);
+    const clock = /^(\d{1,3}):(\d{1,2})$/.exec(text);
+    if (clock) return String(Number(clock[1]) * 60 + Number(clock[2]));
+    const duration = /^(\d{1,3})\s*h(?:\s*(\d{1,2})\s*m?)?$/i.exec(text);
+    if (duration) return String(Number(duration[1]) * 60 + Number(duration[2] || 0));
+    return workbookNumber(value);
+  }
+
+  function workbookHours(value) {
+    if (typeof value === "number") return Number.isFinite(value) ? String(value) : "";
+    const text = workbookText(value);
+    const duration = /^(\d{1,3})\s*h\s*(\d{2})$/i.exec(text);
+    if (duration) return String(Number(duration[1]) + Number(duration[2]) / 60);
+    return /h/i.test(text) ? "" : workbookNumber(value);
   }
 
   function workbookTime(value) {
@@ -1598,6 +1651,17 @@
       const json = JSON.parse(text);
       if (Array.isArray(json)) return json.map(Number).filter((day) => Number.isInteger(day) && day >= 0 && day <= 6);
     } catch (_) { /* A comma-separated weekday list is also accepted. */ }
+    const dayTokens = Array.from(text.matchAll(/segunda|seg|terça|terca|ter|quarta|qua|quinta|qui|sexta|sex|sábado|sabado|sáb|sab|domingo|dom/gi));
+    if (dayTokens.length === 2 && /\b(?:a|até|ate)\b|[-–]/i.test(text)) {
+      const indexes = dayTokens.map((match) => DAYS.findIndex((day, index) =>
+        normalizedHeader(day).slice(0, 3) === normalizedHeader(match[0]).slice(0, 3) ||
+        normalizedHeader(DAY_FULL[index]).slice(0, 3) === normalizedHeader(match[0]).slice(0, 3)));
+      if (indexes.every((day) => day >= 0)) {
+        const start = Math.min(indexes[0], indexes[1]);
+        const end = Math.max(indexes[0], indexes[1]);
+        return Array.from({ length: end - start + 1 }, (_, offset) => start + offset);
+      }
+    }
     return text.split(/[,;|/]+/).map((part) => {
       const token = normalizedHeader(part).replace(/\s/g, "");
       if (/^[0-6]$/.test(token)) return Number(token);
@@ -1636,8 +1700,12 @@
   }
 
   function workbookEmployee(row, id, weeks) {
-    const currentScaleText = workbookText(workbookValue(row, ["Escala atual"]));
+    const currentScaleText = workbookText(workbookValue(row, ["Escala atual", "Escala"]));
     const currentScale = ["5x2", "6x1", "12x36", "Personalizada"].includes(currentScaleText) ? currentScaleText : "6x1";
+    const jornadaText = workbookText(workbookValue(row, ["Jornada"]));
+    const jornadaDaysMatch = /(\d{1,2})\s*d\b/i.exec(jornadaText);
+    const jornadaDailyMatch = /[×x]\s*(\d{1,2})\s*h\s*(\d{2})/i.exec(jornadaText);
+    const jornadaTotalMatch = /^(\d{1,3})\s*h\s*(\d{2})$/i.exec(jornadaText);
     const rawMinutes = workbookArray(workbookValue(row, ["Semana atual (minutos JSON)"]));
     const currentWeekMinutes = DAYS.map((_, day) => {
       if (rawMinutes[day] != null && rawMinutes[day] !== "") {
@@ -1649,22 +1717,25 @@
       if (hours === "" && minutes === "") return null;
       return Math.max(0, Number(hours || 0) * 60 + Number(minutes || 0));
     });
-    const oldDays = workbookDays(workbookValue(row, ["Dias atuais", "Dias da escala atual", "Dias de trabalho atuais"]));
+    const oldDays = workbookDays(workbookValue(row, ["Dias atuais", "Dias da escala atual", "Dias de trabalho atuais", "Dias da semana", "Dias de trabalho"]));
     const rawShifts = workbookArray(workbookValue(row, ["Horários atuais por dia (JSON)"]));
     let currentShifts = DAYS.map((_, day) => {
       const shift = rawShifts[day] && typeof rawShifts[day] === "object" ? rawShifts[day] : null;
       return shift ? {
         start: workbookTime(shift.start), end: workbookTime(shift.end),
-        breakMinutes: workbookNumber(shift.breakMinutes), breakStart: workbookTime(shift.breakStart)
+        breakMinutes: workbookMinutes(shift.breakMinutes), breakStart: workbookTime(shift.breakStart)
       } : { start: "", end: "", breakMinutes: "", breakStart: "" };
     });
-    const legacyStart = workbookTime(workbookValue(row, ["Entrada atual"]));
-    const legacyEnd = workbookTime(workbookValue(row, ["Saída atual"]));
-    const legacyBreak = workbookNumber(workbookValue(row, ["Intervalo atual (min)", "Intervalo atual (minutos)"]));
-    const legacyBreakStart = workbookTime(workbookValue(row, ["Início intervalo atual", "Início do intervalo atual"]));
-    if (!rawShifts.length && legacyStart && legacyEnd) {
-      oldDays.forEach((day) => { currentShifts[day] = { start: legacyStart, end: legacyEnd, breakMinutes: legacyBreak, breakStart: legacyBreakStart }; });
-    }
+    const legacyStart = workbookTime(workbookValue(row, ["Entrada atual", "Entrada", "Horário de entrada", "Hora de entrada"]));
+    const legacyEnd = workbookTime(workbookValue(row, ["Saída atual", "Saída", "Horário de saída", "Hora de saída"]));
+    const intervalValue = workbookValue(row, ["Intervalo"]);
+    const intervalText = workbookText(intervalValue);
+    const intervalClock = /^(\d{1,2}):(\d{2})$/.exec(intervalText);
+    const intervalIsStart = intervalClock && Number(intervalClock[1]) >= 5;
+    const explicitBreak = workbookValue(row, ["Intervalo atual (min)", "Intervalo atual (minutos)", "Intervalo (min)", "Duração do intervalo", "Intervalo em minutos"]);
+    const legacyBreak = workbookMinutes(explicitBreak !== "" ? explicitBreak : intervalIsStart ? "" : intervalValue);
+    const legacyBreakStart = workbookTime(workbookValue(row, ["Início intervalo atual", "Início do intervalo atual", "Início do intervalo"])) ||
+      (intervalIsStart ? workbookTime(intervalValue) : "");
     let currentDays = oldDays;
     if (!currentDays.length && currentWeekMinutes.some((minutes) => minutes != null)) {
       currentDays = currentWeekMinutes.map((minutes, day) => minutes > 0 ? day : -1).filter((day) => day >= 0);
@@ -1672,24 +1743,35 @@
     if (!currentDays.length) currentDays = currentShifts.map((shift, day) => shift.start && shift.end ? day : -1).filter((day) => day >= 0);
     const explicitWeek = currentWeekMinutes.some((minutes) => minutes != null);
     const explicitDays = currentWeekMinutes.filter((minutes) => Number(minutes) > 0).length;
-    const weekCount = Number(workbookNumber(workbookValue(row, ["Dias trabalhados por semana"]))) || (explicitWeek ? explicitDays : currentScale === "5x2" ? 5 : currentScale === "12x36" ? 4 : 6);
+    const weekCount = Number(workbookNumber(workbookValue(row, ["Dias trabalhados por semana"]))) ||
+      (jornadaDaysMatch ? Number(jornadaDaysMatch[1]) : 0) ||
+      (explicitWeek ? explicitDays : currentScale === "5x2" ? 5 : currentScale === "12x36" ? 4 : 6);
     if (!currentDays.length) currentDays = currentScale === "12x36" ? [0, 2, 4, 6]
       : Array.from({ length: currentScale === "5x2" ? 5 : weekCount }, (_, day) => day);
-    const payBasis = normalizedHeader(workbookValue(row, ["Forma de pagamento", "Forma pagamento"]));
-    const hoursPerDay = workbookNumber(workbookValue(row, ["Horas por dia"]));
+    if (!rawShifts.length && legacyStart && legacyEnd) {
+      currentDays.forEach((day) => { currentShifts[day] = { start: legacyStart, end: legacyEnd, breakMinutes: legacyBreak, breakStart: legacyBreakStart }; });
+    }
+    const paymentText = workbookText(workbookValue(row, ["Forma de pagamento", "Forma pagamento", "Pagamento"]));
+    const payBasis = normalizedHeader(paymentText);
+    const hoursPerDay = workbookHours(workbookValue(row, ["Horas por dia"])) ||
+      (jornadaDailyMatch ? jornadaDailyMatch[1] : jornadaTotalMatch && weekCount
+        ? String(Math.floor((Number(jornadaTotalMatch[1]) * 60 + Number(jornadaTotalMatch[2])) / weekCount / 60)) : "");
     const minutesPerDay = workbookNumber(workbookValue(row, ["Minutos por dia"]));
+    const inferredMinutes = jornadaDailyMatch ? jornadaDailyMatch[2] : jornadaTotalMatch && weekCount
+      ? String(Math.round((Number(jornadaTotalMatch[1]) * 60 + Number(jornadaTotalMatch[2])) / weekCount) % 60) : "";
+    const salaryValue = workbookValue(row, ["Salário mensal (R$)", "Salário base", "Salário", "Salario base", "Salario", "Valor hora"]);
     return {
-      id, code: workbookText(workbookValue(row, ["Matrícula", "Código", "Codigo temporário", "Matricula"])),
+      id, code: workbookText(workbookValue(row, ["Matrícula", "Matr.", "Código", "Codigo temporário", "Matricula"])),
       name: workbookText(workbookValue(row, ["Nome", "Nome completo", "Empregado"])),
       admissionDate: workbookDate(workbookValue(row, ["Data de admissão", "Admissão", "Data de admissao"])),
       role: workbookText(workbookValue(row, ["Cargo ou equipe", "Cargo", "Função", "Funcao"])),
       team: workbookText(workbookValue(row, ["Equipe / turno", "Equipe", "Turno", "Equipe/turno"])),
-      salary: workbookNumber(workbookValue(row, ["Salário mensal (R$)", "Salário base", "Salário", "Salario base", "Salario", "Valor hora"])),
-      payBasis: payBasis === "horista" || payBasis === "por hora" ? "Horista" : "Mensalista",
-      contractualWeeklyHours: workbookNumber(workbookValue(row, ["Jornada semanal contratual (h)"])) || "44",
+      salary: workbookNumber(salaryValue === "" ? paymentText : salaryValue),
+      payBasis: payBasis.includes("horista") || payBasis.includes("por hora") ? "Horista" : "Mensalista",
+      contractualWeeklyHours: workbookHours(workbookValue(row, ["Jornada semanal contratual (h)", "Jornada semanal", "Jornada"])) || "44",
       workDaysPerWeek: String(weekCount), hoursPerDay: hoursPerDay !== "" ? hoursPerDay : (currentScale === "12x36" ? "12" : "7"),
-      minutesPerDay: minutesPerDay !== "" ? minutesPerDay : "20", currentScale,
-      breakMinutes: workbookNumber(workbookValue(row, ["Intervalo (min)"])) || "",
+      minutesPerDay: minutesPerDay !== "" ? minutesPerDay : inferredMinutes !== "" ? inferredMinutes : "20", currentScale,
+      breakMinutes: legacyBreak || "",
       sundayRotation: normalizedHeader(workbookValue(row, ["Revezamento quinzenal de domingo"])) === "sim" ? "Sim" : "Não",
       higherEducation: normalizedHeader(workbookValue(row, ["Diploma de nível superior"])) === "sim" ? "Sim" : "Não",
       monthlyCompensation: workbookNumber(workbookValue(row, ["Remuneração mensal total (R$)"])),
@@ -2013,7 +2095,7 @@
       renderParticipants();
       company.workspace = captureWorkspace();
       markStale();
-      setImportMessage(importedCount + " empregado(s) importado(s) para " + company.name + ". Confira os dados e gere o diagnóstico.", "success");
+      setImportMessage(importedCount + " empregado(s) importado(s) para " + company.name + ". Confira salários e jornadas; complete operação, horários ou proposta ausentes na aba Escala.", "success");
       say(importedCount + " empregados importados para a empresa ativa.");
     } catch (error) {
       setImportMessage(error.message || "Não foi possível importar a planilha.", "error");

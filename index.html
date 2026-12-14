@@ -8,8 +8,11 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'none'; media-src 'none'; object-src 'none'; base-uri 'none'">
   <title>Simulador temporário de jornadas | GCONT</title>
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
-  <link rel="stylesheet" href="styles.css?v=20261214-visual-refresh">
-  <script src="app.js?v=20261214-visual-refresh" defer></script>
+  <link rel="stylesheet" href="styles.css?v=20261214-final">
+  <script src="assets/vendor/xlsx.full.min.js" defer></script>
+  <script src="assets/vendor/jspdf.umd.min.js" defer></script>
+  <script src="assets/vendor/jspdf.plugin.autotable.min.js" defer></script>
+  <script src="app.js?v=20261214-final" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
@@ -21,7 +24,12 @@
           <span class="brand-full-fallback" data-brand-fallback aria-hidden="true">GCONT<small>GESTÃO CONTÁBIL EMPRESARIAL</small></span>
         </span>
       </a>
-      <span class="client-tag"><span class="client-tag-dot" aria-hidden="true"></span> Simulador para clientes</span>
+      <div class="header-tools">
+        <label class="active-company-picker" for="activeCompany"><span>Empresa ativa</span>
+          <select id="activeCompany" disabled aria-label="Selecionar empresa ativa"><option>Nenhuma empresa cadastrada</option></select>
+        </label>
+        <span class="client-tag"><span class="client-tag-dot" aria-hidden="true"></span> Simulador para clientes</span>
+      </div>
     </div>
   </header>
   <main id="conteudo">
@@ -29,12 +37,12 @@
       <div class="hero-art" aria-hidden="true"><span></span></div>
       <div class="hero-copy">
         <p class="eyebrow hero-eyebrow"><span class="eyebrow-line"></span> GCONT · JORNADAS &amp; ESCALAS</p>
-        <p class="hero-kicker">SIMULADOR OPERACIONAL</p>
-        <h1>Compare jornadas.<br><span>Planeje com clareza.</span></h1>
-        <p class="hero-lead">Organize os horários da operação, registre a escala atual e visualize como uma nova proposta afeta a jornada e a cobertura.</p>
+        <p class="hero-kicker">CADASTRO · ESCALA · ANÁLISE</p>
+        <h1>Cadastre a empresa.<br><span>Planeje a jornada.</span></h1>
+        <p class="hero-lead">Cadastre a empresa, organize o quadro de empregados e compare cenários de escala, jornada e cobertura.</p>
         <div class="hero-highlights" aria-label="Recursos da simulação">
-          <span><i aria-hidden="true">✓</i> Comparação por cenário</span>
-          <span><i aria-hidden="true">✓</i> Cobertura por horário</span>
+          <span><i aria-hidden="true">✓</i> Várias empresas na sessão</span>
+          <span><i aria-hidden="true">✓</i> Cadastro e escala por equipe</span>
           <span><i aria-hidden="true">✓</i> Dados só nesta sessão</span>
         </div>
       </div>
@@ -43,14 +51,14 @@
           <span class="session-pill"><span class="session-dot"></span> Sessão temporária</span>
           <span class="hero-panel-count">4 ETAPAS</span>
         </div>
-        <h2 id="quickStartTitle">Sua simulação, passo a passo</h2>
+          <h2 id="quickStartTitle">Sua jornada, passo a passo</h2>
         <ol class="hero-steps">
-          <li><a href="#operacao"><span>01</span><span><strong>Descreva a operação</strong><small>Dias, horários e meta</small></span><b aria-hidden="true">↗</b></a></li>
-          <li><a href="#atual"><span>02</span><span><strong>Registre a escala atual</strong><small>Use códigos temporários</small></span><b aria-hidden="true">↗</b></a></li>
-          <li><a href="#proposta"><span>03</span><span><strong>Monte uma proposta</strong><small>5x2, 6x1, 12x36 ou livre</small></span><b aria-hidden="true">↗</b></a></li>
-          <li><a href="#resultado"><span>04</span><span><strong>Gere o diagnóstico</strong><small>Compare horas e cobertura</small></span><b aria-hidden="true">↗</b></a></li>
+          <li><a href="#empresas"><span>01</span><span><strong>Cadastre a empresa</strong><small>Nome, CNPJ e regras coletivas</small></span><b aria-hidden="true">↗</b></a></li>
+          <li><a href="#atual"><span>02</span><span><strong>Cadastre os empregados</strong><small>Dados e jornadas atuais</small></span><b aria-hidden="true">↗</b></a></li>
+          <li><a href="#proposta"><span>03</span><span><strong>Configure a nova escala</strong><small>5x2, 6x1, 12x36 ou livre</small></span><b aria-hidden="true">↗</b></a></li>
+          <li><a href="#resultado"><span>04</span><span><strong>Analise os resultados</strong><small>Jornada e cobertura</small></span><b aria-hidden="true">↗</b></a></li>
         </ol>
-        <button type="button" class="button button-dark hero-start" data-action="start-5x2">Começar pelo modelo 5x2 <span aria-hidden="true">→</span></button>
+        <button type="button" class="button button-dark hero-start" data-action="start-5x2">Cadastrar primeira empresa <span aria-hidden="true">→</span></button>
         <button type="button" class="hero-clear" data-action="clear">Limpar simulação</button>
       </aside>
     </section>
@@ -58,21 +66,63 @@
       <span class="privacy-mark" aria-hidden="true">✓</span>
       <div>
         <strong id="privacyTitle">Seus dados ficam somente nesta sessão.</strong>
-        <p>Nada é salvo ou enviado. Para proteger as pessoas, use apenas códigos temporários como P01 ou EQUIPE-A — nunca nomes ou documentos.</p>
+        <p>Empresas, CNPJ, empregados e salários não são enviados nem salvos. Tudo é apagado ao atualizar, fechar ou sair da página.</p>
       </div>
     </section>
-    <nav class="flow-nav content-width" aria-label="Seções da simulação">
-      <a href="#inicio"><span class="nav-index" aria-hidden="true">00</span><span>Visão geral</span></a>
-      <a href="#operacao"><span class="nav-index" aria-hidden="true">01</span><span>Operação</span></a>
-      <a href="#atual"><span class="nav-index" aria-hidden="true">02</span><span>Equipe atual</span></a>
-      <a href="#proposta"><span class="nav-index" aria-hidden="true">03</span><span>Nova escala</span></a>
+    <section class="flow-card company-card content-width" id="empresas" aria-labelledby="companiesTitle">
+      <header class="section-head section-head-spread">
+        <div class="section-heading-with-step"><div class="step-number">01</div><div>
+          <p class="eyebrow">PRIMEIRO PASSO</p><h2 id="companiesTitle">Empresas</h2>
+          <p class="section-description">Cadastre os dados da empresa e selecione qual será usada nesta simulação.</p>
+        </div></div>
+        <button type="button" class="button button-dark" data-action="new-company"><span class="plus" aria-hidden="true">+</span> Nova empresa</button>
+      </header>
+      <div class="section-body">
+        <div id="companyEmpty" class="empty-state company-empty">
+          <span class="empty-state-icon" aria-hidden="true">+</span>
+          <div><strong>Nenhuma empresa cadastrada</strong><span>Crie a primeira empresa para liberar empregados, escalas e análises.</span></div>
+          <button type="button" class="button button-yellow" data-action="new-company">Criar empresa</button>
+        </div>
+        <div id="companiesList" class="companies-list" aria-live="polite"></div>
+        <div id="companyForm" class="company-form" hidden>
+          <div class="company-form-heading"><div><p class="eyebrow">DADOS DA EMPRESA</p><h3 id="companyFormTitle">Nova empresa</h3></div><span>Campos com * são obrigatórios</span></div>
+          <div class="form-grid company-grid">
+            <div class="field company-name-field"><label for="companyName">Nome da empresa *</label><input id="companyName" type="text" maxlength="120" autocomplete="organization" placeholder="Razão social ou nome de referência"></div>
+            <div class="field"><label for="companyCnpj">CNPJ (opcional)</label><input id="companyCnpj" type="text" inputmode="text" maxlength="18" autocomplete="off" placeholder="00.000.000/0000-00"><span class="field-hint">Aceita CNPJ numérico ou alfanumérico; os dígitos verificadores são conferidos neste navegador.</span></div>
+            <div class="field"><label for="companyActivity">Atividade</label><select id="companyActivity"><option value="Outra">Outra</option><option value="Comércio">Comércio</option></select></div>
+            <div class="field"><label for="companyChangeDate">Data da virada da escala *</label><input id="companyChangeDate" type="date"></div>
+            <div class="field"><label for="companyHas12x36">A convenção prevê 12x36?</label><select id="companyHas12x36"><option value="Não">Não</option><option value="Sim">Sim</option></select></div>
+            <div class="field"><label for="companyRestCompensation">Acordo ou convenção prevê compensação dos repousos (folga em outra semana)?</label><select id="companyRestCompensation"><option value="Não">Não</option><option value="Sim">Sim</option></select></div>
+            <div class="field"><label for="companyDivisor">Divisor previsto em convenção ou acordo (opcional)</label><input id="companyDivisor" type="number" min="1" max="999" step="1" inputmode="numeric" placeholder="Informe se aplicável"></div>
+            <div class="field"><label for="companyExtendedDays">Acordo coletivo ou convenção autoriza mais horas em alguns dias, compensadas na semana (até 10h por dia)?</label><select id="companyExtendedDays"><option value="Não">Não</option><option value="Sim">Sim</option></select></div>
+            <div class="field"><label for="companyOvertimePremium">Adicional de hora extra (%)</label><input id="companyOvertimePremium" type="number" min="0" max="500" step="1" inputmode="numeric" value="50"></div>
+          </div>
+          <p class="company-legal-note">Informe somente condições que constem no acordo ou na convenção coletiva aplicável. Os campos organizam a simulação e não substituem conferência jurídica.</p>
+          <div id="companyMessage" class="action-message" role="status" hidden></div>
+          <div class="company-form-actions">
+            <button type="button" class="button button-yellow" data-action="save-company">Salvar empresa</button>
+            <button type="button" class="button button-outline-dark" data-action="cancel-company">Cancelar</button>
+          </div>
+        </div>
+      </div>
+    </section>
+    <nav class="flow-nav content-width" aria-label="Seções do sistema" data-company-required hidden>
+      <a href="#inicio"><span class="nav-index" aria-hidden="true">00</span><span>Início</span></a>
+      <a href="#empresas"><span class="nav-index" aria-hidden="true">01</span><span>Empresas</span></a>
+      <a href="#operacao"><span class="nav-index" aria-hidden="true">02</span><span>Operação</span></a>
+      <a href="#atual"><span class="nav-index" aria-hidden="true">03</span><span>Empregados</span></a>
       <a href="#resultado"><span class="nav-index" aria-hidden="true">04</span><span>Diagnóstico</span></a>
+      <a href="#calculos"><span class="nav-index" aria-hidden="true">05</span><span>Cálculos</span></a>
+      <a href="#proposta"><span class="nav-index" aria-hidden="true">06</span><span>Escala</span></a>
+      <a href="#dimensionamento"><span class="nav-index" aria-hidden="true">07</span><span>Dimensionamento</span></a>
+      <a href="#checklist"><span class="nav-index" aria-hidden="true">08</span><span>Checklist</span></a>
+      <a href="#documentos"><span class="nav-index" aria-hidden="true">09</span><span>Documentos</span></a>
     </nav>
 
-    <div class="content-width simulation-flow" id="simulador">
+    <div class="content-width simulation-flow" id="simulador" data-company-required hidden>
       <section class="flow-card" id="operacao" aria-labelledby="operationTitle">
         <header class="section-head">
-          <div class="step-number">01</div>
+          <div class="step-number">02</div>
           <div><p class="eyebrow">PONTO DE PARTIDA</p><h2 id="operationTitle">Parâmetros da operação</h2>
             <p class="section-description">Informe somente o necessário para medir horários e cobertura desejada.</p></div>
         </header>
@@ -115,14 +165,14 @@
 
       <section class="flow-card" id="atual" aria-labelledby="currentTitle">
         <header class="section-head section-head-spread">
-          <div class="section-heading-with-step"><div class="step-number">02</div><div>
+          <div class="section-heading-with-step"><div class="step-number">03</div><div>
             <p class="eyebrow">REFERÊNCIA</p><h2 id="currentTitle">Escala atual</h2>
-            <p class="section-description">Crie uma linha por pessoa com código temporário. Não use nomes ou matrículas reais.</p>
+            <p class="section-description">Cadastre os dados básicos e a jornada atual de cada empregado da empresa ativa.</p>
           </div></div>
-          <button type="button" class="button button-dark" data-action="add-person"><span class="plus" aria-hidden="true">+</span> Adicionar código</button>
+          <button type="button" class="button button-dark" data-action="add-person"><span class="plus" aria-hidden="true">+</span> Adicionar empregado</button>
         </header>
         <div class="section-body">
-          <div class="privacy-inline"><span aria-hidden="true">i</span> Os códigos existem somente nesta página e serão apagados ao limpar, atualizar ou fechar a sessão.</div>
+          <div class="privacy-inline"><span aria-hidden="true">i</span> Empregados e salários ficam só nesta sessão. Atualize, feche ou saia da página para apagar os dados.</div>
           <div id="participantsList" class="participant-list" aria-live="polite"></div>
           <div id="participantMessage" class="action-message" role="status" hidden></div>
         </div>
@@ -130,7 +180,7 @@
 
       <section class="flow-card" id="proposta" aria-labelledby="proposalTitle">
         <header class="section-head">
-          <div class="step-number">03</div>
+          <div class="step-number">06</div>
           <div><p class="eyebrow">CENÁRIO PARA TESTE</p><h2 id="proposalTitle">Nova escala</h2>
             <p class="section-description">Use um modelo como ponto de partida ou escolha a escala personalizada. Edite a grade por código e semana.</p></div>
         </header>
@@ -176,11 +226,65 @@
             <strong>O diagnóstico aparece aqui</strong><span>Informe a operação, compare a escala atual com a proposta e gere a análise.</span></div>
         </div>
       </section>
+
+      <section class="flow-card" id="calculos" aria-labelledby="calculationsTitle">
+        <header class="section-head section-head-spread">
+          <div class="section-heading-with-step"><div class="step-number">05</div><div>
+            <p class="eyebrow">COMPARAÇÃO DE JORNADA</p><h2 id="calculationsTitle">Cálculos</h2>
+            <p class="section-description">Horas líquidas por empregado, médias semanais e variação entre as escalas.</p>
+          </div></div>
+          <button type="button" class="button button-dark" data-action="calculate">Atualizar cálculos <span aria-hidden="true">→</span></button>
+        </header>
+        <div class="section-body"><div id="calculationResults"><div class="result-empty"><span class="empty-symbol" aria-hidden="true">Σ</span><strong>Os cálculos aparecem aqui</strong><span>Gere o diagnóstico depois de preencher empregados, horários e escala.</span></div></div></div>
+      </section>
+
+      <section class="flow-card" id="dimensionamento" aria-labelledby="dimensioningTitle">
+        <header class="section-head">
+          <div class="section-heading-with-step"><div class="step-number">07</div><div>
+            <p class="eyebrow">COBERTURA OPERACIONAL</p><h2 id="dimensioningTitle">Dimensionamento</h2>
+            <p class="section-description">Compare a demanda informada com a cobertura mínima encontrada em cada faixa.</p>
+          </div></div>
+        </header>
+        <div class="section-body"><div id="dimensioningResults"><div class="result-empty"><span class="empty-symbol" aria-hidden="true">↗</span><strong>Dimensionamento após o diagnóstico</strong><span>Os resultados usam as metas e os horários configurados para a empresa.</span></div></div></div>
+      </section>
+
+      <section class="flow-card" id="checklist" aria-labelledby="checklistTitle">
+        <header class="section-head">
+          <div class="section-heading-with-step"><div class="step-number">08</div><div>
+            <p class="eyebrow">CONFERÊNCIA DOS DADOS</p><h2 id="checklistTitle">Checklist</h2>
+            <p class="section-description">Acompanhe o que já foi preenchido para preparar uma análise completa.</p>
+          </div></div>
+        </header>
+        <div class="section-body"><div id="checklistItems" class="checklist-items"></div></div>
+      </section>
+
+      <section class="flow-card" id="documentos" aria-labelledby="documentsTitle">
+        <header class="section-head">
+          <div class="section-heading-with-step"><div class="step-number">09</div><div>
+            <p class="eyebrow">ARQUIVOS DA SESSÃO</p><h2 id="documentsTitle">Documentos</h2>
+            <p class="section-description">Exporte uma planilha compatível com Excel, um backup da sessão ou imprima o relatório em PDF.</p>
+          </div></div>
+        </header>
+        <div class="section-body">
+          <div class="document-actions">
+            <button type="button" class="button button-yellow" data-action="export-xlsx">Exportar para Excel</button>
+            <button type="button" class="button button-outline-dark" data-action="import-xlsx">Importar empregados / sessão</button>
+            <button type="button" class="button button-dark" data-action="export-pdf">Gerar relatório PDF</button>
+            <button type="button" class="button button-outline-dark" data-action="export-csv">Baixar planilha CSV</button>
+            <button type="button" class="button button-dark" data-action="export-json">Baixar backup da sessão</button>
+            <button type="button" class="button button-outline-dark" data-action="import-json">Importar backup</button>
+            <input id="restoreFile" type="file" accept=".json,application/json" hidden>
+            <input id="workbookFile" type="file" accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv" hidden>
+          </div>
+          <p class="inline-note">Os arquivos são gerados ou lidos somente após sua ação. Nada é enviado para um servidor.</p>
+          <div id="documentMessage" class="action-message" role="status" hidden></div>
+        </div>
+      </section>
     </div>
 
-    <section class="method-note content-width"><div class="method-icon" aria-hidden="true">i</div><div>
+    <section class="method-note content-width" data-company-required hidden><div class="method-icon" aria-hidden="true">i</div><div>
       <strong>Simulação operacional, sem parecer jurídico</strong>
-      <p>Os resultados usam os horários, dias e metas informados. Não há regras legais presumidas. Dimensionamento de quadro e custos ficam indisponíveis até a GCONT fornecer uma metodologia revisada e versionada.</p>
+      <p>Os resultados usam os horários, dias e metas informados. A equivalência de jornadas e as lacunas de cobertura são referências descritivas; o sistema não determina quadro final, custos ou parecer jurídico.</p>
     </div></section>
   </main>
   <footer class="site-footer"><div class="content-width footer-inner">

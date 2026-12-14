@@ -3,22 +3,22 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#FAD32B">
+  <meta name="theme-color" content="#111111">
   <meta name="referrer" content="no-referrer">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'none'; media-src 'none'; object-src 'none'; base-uri 'none'">
   <title>Simulador temporário de jornadas | GCONT</title>
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
-  <link rel="stylesheet" href="styles.css?v=20261214-match-reference-2">
+  <link rel="stylesheet" href="styles.css?v=20261214-screens-7">
   <script src="assets/vendor/xlsx.full.min.js" defer></script>
   <script src="assets/vendor/jspdf.umd.min.js" defer></script>
   <script src="assets/vendor/jspdf.plugin.autotable.min.js" defer></script>
-  <script src="app.js?v=20261214-match-reference-2" defer></script>
+  <script src="app.js?v=20261214-screens-7" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
   <header class="site-header">
     <div class="header-inner">
-      <a class="brand" href="#inicio" aria-label="GCONT — Gestão Contábil Empresarial">
+      <a class="brand" href="#inicio" data-open-tab="inicio" aria-label="GCONT — Gestão Contábil Empresarial">
         <span class="brand-full-slot">
           <img class="brand-full brand-image" data-brand-image src="assets/GCONT.png" alt="" width="1327" height="231">
           <span class="brand-full-fallback" data-brand-fallback aria-hidden="true">GCONT<small>GESTÃO CONTÁBIL EMPRESARIAL</small></span>
@@ -32,8 +32,25 @@
       </div>
     </div>
   </header>
+  <nav class="flow-nav content-width" aria-label="Abas do sistema" role="tablist">
+    <button id="tab-inicio" type="button" role="tab" data-tab="inicio" aria-controls="inicio" aria-selected="true">Início</button>
+    <button id="tab-empresas" type="button" role="tab" data-tab="empresas" aria-controls="empresas" aria-selected="false">Empresas</button>
+    <button id="tab-empregados" type="button" role="tab" data-tab="empregados" aria-controls="atual" aria-selected="false">Empregados</button>
+    <button id="tab-diagnostico" type="button" role="tab" data-tab="diagnostico" aria-controls="resultado" aria-selected="false">Diagnóstico</button>
+    <button id="tab-calculos" type="button" role="tab" data-tab="calculos" aria-controls="calculos" aria-selected="false">Cálculos</button>
+    <button id="tab-escala" type="button" role="tab" data-tab="escala" aria-controls="operacao" aria-selected="false">Escala</button>
+    <button id="tab-dimensionamento" type="button" role="tab" data-tab="dimensionamento" aria-controls="dimensionamento" aria-selected="false">Dimensionamento</button>
+    <button id="tab-checklist" type="button" role="tab" data-tab="checklist" aria-controls="checklist" aria-selected="false">Checklist</button>
+    <button id="tab-documentos" type="button" role="tab" data-tab="documentos" aria-controls="documentos" aria-selected="false">Documentos</button>
+  </nav>
+  <section class="flow-card company-gate content-width" id="companyGate" aria-live="polite" hidden>
+    <div class="section-body company-gate-body"><span class="empty-state-icon" aria-hidden="true">!</span><div>
+      <h2>Cadastre uma empresa primeiro</h2><p>Empregados, diagnóstico e cálculos são organizados por empresa.</p>
+      <button type="button" class="button button-yellow" data-action="go-companies">Ir para Empresas</button>
+    </div></div>
+  </section>
   <main id="conteudo">
-    <section class="hero-shell content-width" id="inicio">
+    <section class="hero-shell content-width" id="inicio" role="tabpanel" aria-labelledby="tab-inicio" data-screen-panel="inicio">
       <div class="hero-art" aria-hidden="true"><span></span></div>
       <div class="hero-copy">
         <p class="eyebrow hero-eyebrow"><span class="eyebrow-line"></span> GCONT · JORNADAS &amp; ESCALAS</p>
@@ -53,23 +70,23 @@
         </div>
           <h2 id="quickStartTitle">Sua jornada, passo a passo</h2>
         <ol class="hero-steps">
-          <li><a href="#empresas"><span>01</span><span><strong>Cadastre a empresa</strong><small>Nome, CNPJ e regras coletivas</small></span><b aria-hidden="true">↗</b></a></li>
-          <li><a href="#atual"><span>02</span><span><strong>Cadastre os empregados</strong><small>Dados e jornadas atuais</small></span><b aria-hidden="true">↗</b></a></li>
-          <li><a href="#proposta"><span>03</span><span><strong>Configure a nova escala</strong><small>5x2, 6x1, 12x36 ou livre</small></span><b aria-hidden="true">↗</b></a></li>
-          <li><a href="#resultado"><span>04</span><span><strong>Analise os resultados</strong><small>Jornada e cobertura</small></span><b aria-hidden="true">↗</b></a></li>
+          <li><a href="#empresas" data-open-tab="empresas"><span>01</span><span><strong>Cadastre a empresa</strong><small>Nome, CNPJ e regras coletivas</small></span><b aria-hidden="true">↗</b></a></li>
+          <li><a href="#empregados" data-open-tab="empregados"><span>02</span><span><strong>Cadastre os empregados</strong><small>Dados e jornadas atuais</small></span><b aria-hidden="true">↗</b></a></li>
+          <li><a href="#escala" data-open-tab="escala"><span>03</span><span><strong>Configure a nova escala</strong><small>5x2, 6x1, 12x36 ou livre</small></span><b aria-hidden="true">↗</b></a></li>
+          <li><a href="#diagnostico" data-open-tab="diagnostico"><span>04</span><span><strong>Analise os resultados</strong><small>Jornada e cobertura</small></span><b aria-hidden="true">↗</b></a></li>
         </ol>
         <button type="button" class="button button-dark hero-start" data-action="start-5x2">Cadastrar primeira empresa <span aria-hidden="true">→</span></button>
         <button type="button" class="hero-clear" data-action="clear">Limpar simulação</button>
       </aside>
     </section>
-    <section class="privacy-banner content-width" role="note" aria-labelledby="privacyTitle">
+    <section class="privacy-banner content-width" role="note" aria-labelledby="privacyTitle" data-screen-panel="inicio">
       <span class="privacy-mark" aria-hidden="true">✓</span>
       <div>
         <strong id="privacyTitle">Seus dados ficam somente nesta sessão.</strong>
         <p>Empresas, CNPJ, empregados e salários não são enviados nem salvos. Tudo é apagado ao atualizar, fechar ou sair da página.</p>
       </div>
     </section>
-    <section class="flow-card company-card content-width" id="empresas" aria-labelledby="companiesTitle">
+    <section class="flow-card company-card content-width" id="empresas" role="tabpanel" aria-labelledby="tab-empresas" data-screen-panel="empresas">
       <header class="section-head section-head-spread">
         <div class="section-heading-with-step"><div class="step-number">01</div><div>
           <p class="eyebrow">PRIMEIRO PASSO</p><h2 id="companiesTitle">Empresas</h2>
@@ -78,6 +95,22 @@
         <button type="button" class="button button-dark" data-action="new-company"><span class="plus" aria-hidden="true">+</span> Nova empresa</button>
       </header>
       <div class="section-body">
+        <div class="company-tools" aria-label="Importar e exportar dados da empresa">
+          <button type="button" class="button button-outline-dark" data-action="import-xlsx">Importar planilha</button>
+          <button type="button" class="button button-outline-dark" data-action="import-pdf">Importar quadro de horário (PDF)</button>
+          <button type="button" class="button button-outline-dark" data-action="export-xlsx" id="companyExport" disabled>Baixar meus dados (Excel)</button>
+        </div>
+        <p class="company-import-note">O quadro de horário em PDF pode trazer matrícula, nome, data de admissão, cargo, dias da semana, entrada, intervalo e saída. Salário e forma de pagamento não vêm no relatório: complete na prévia, baixe a planilha preenchida ou complete depois em Empregados.</p>
+        <div id="companyImportMessage" class="action-message" role="status" hidden></div>
+        <section id="pdfPreview" class="pdf-preview" aria-labelledby="pdfPreviewTitle" hidden>
+          <div class="pdf-preview-heading"><div><p class="eyebrow">IMPORTAÇÃO LOCAL</p><h3 id="pdfPreviewTitle">Prévia do quadro de horário</h3><p id="pdfPreviewSummary"></p></div>
+            <button type="button" class="button button-outline-dark" data-action="cancel-pdf-import">Fechar prévia</button></div>
+          <div id="pdfPreviewRows" class="table-scroll"></div>
+          <div class="company-form-actions pdf-preview-actions">
+            <button type="button" class="button button-outline-dark" data-action="export-pdf-preview">Baixar planilha preenchida</button>
+            <button type="button" class="button button-yellow" data-action="apply-pdf-import">Adicionar empregados encontrados</button>
+          </div>
+        </section>
         <div id="companyEmpty" class="empty-state company-empty">
           <span class="empty-state-icon" aria-hidden="true">+</span>
           <div><strong>Nenhuma empresa cadastrada</strong><span>Crie a primeira empresa para liberar empregados, escalas e análises.</span></div>
@@ -106,21 +139,8 @@
         </div>
       </div>
     </section>
-    <nav class="flow-nav content-width" aria-label="Seções do sistema" data-company-required hidden>
-      <a href="#inicio"><span class="nav-index" aria-hidden="true">00</span><span>Início</span></a>
-      <a href="#empresas"><span class="nav-index" aria-hidden="true">01</span><span>Empresas</span></a>
-      <a href="#operacao"><span class="nav-index" aria-hidden="true">02</span><span>Operação</span></a>
-      <a href="#atual"><span class="nav-index" aria-hidden="true">03</span><span>Empregados</span></a>
-      <a href="#resultado"><span class="nav-index" aria-hidden="true">04</span><span>Diagnóstico</span></a>
-      <a href="#calculos"><span class="nav-index" aria-hidden="true">05</span><span>Cálculos</span></a>
-      <a href="#proposta"><span class="nav-index" aria-hidden="true">06</span><span>Escala</span></a>
-      <a href="#dimensionamento"><span class="nav-index" aria-hidden="true">07</span><span>Dimensionamento</span></a>
-      <a href="#checklist"><span class="nav-index" aria-hidden="true">08</span><span>Checklist</span></a>
-      <a href="#documentos"><span class="nav-index" aria-hidden="true">09</span><span>Documentos</span></a>
-    </nav>
-
-    <div class="content-width simulation-flow" id="simulador" data-company-required hidden>
-      <section class="flow-card" id="operacao" aria-labelledby="operationTitle">
+    <div class="content-width simulation-flow" id="simulador">
+      <section class="flow-card" id="operacao" role="tabpanel" aria-labelledby="tab-escala" data-screen-panel="escala" data-company-only>
         <header class="section-head">
           <div class="step-number">02</div>
           <div><p class="eyebrow">PONTO DE PARTIDA</p><h2 id="operationTitle">Parâmetros da operação</h2>
@@ -153,16 +173,20 @@
               <select id="cycleWeeks"><option value="">Escolha um ciclo</option><option value="1">1 semana</option><option value="2">2 semanas</option><option value="4">4 semanas (ciclo mensal aproximado)</option></select></div>
           </div>
           <p class="inline-note">Dias apresentados de segunda a domingo. Quatro semanas são um ciclo recorrente, não um calendário de datas reais.</p>
+          <div class="current-schedule-block">
+            <div class="subsection-head"><div><h3>Horários atuais por dia</h3><p>Informe entrada, saída e intervalo de cada empregado na semana.</p></div></div>
+            <div id="currentScheduleEditor" class="current-schedule-editor" aria-live="polite"></div>
+          </div>
         </div>
       </section>
 
-      <section class="flow-card" id="atual" aria-labelledby="currentTitle">
+      <section class="flow-card" id="atual" role="tabpanel" aria-labelledby="tab-empregados" data-screen-panel="empregados" data-company-only>
         <header class="section-head section-head-spread">
-          <div class="section-heading-with-step"><div class="step-number">03</div><div>
-            <p class="eyebrow">REFERÊNCIA</p><h2 id="currentTitle">Escala atual</h2>
-            <p class="section-description">Cadastre os dados básicos e a jornada atual de cada empregado da empresa ativa.</p>
+          <div class="section-heading-with-step"><div class="step-number">02</div><div>
+            <p class="eyebrow">CADASTRO DE PESSOAL</p><h2 id="currentTitle">Empregados</h2>
+            <p class="section-description">Inclua os dados funcionais e a jornada semanal de cada empregado da empresa ativa.</p>
           </div></div>
-          <button type="button" class="button button-dark" data-action="add-person"><span class="plus" aria-hidden="true">+</span> Adicionar empregado</button>
+          <button type="button" class="button button-dark" data-action="add-person"><span class="plus" aria-hidden="true">+</span> Novo empregado</button>
         </header>
         <div class="section-body">
           <div class="privacy-inline"><span aria-hidden="true">i</span> Empregados e salários ficam só nesta sessão. Atualize, feche ou saia da página para apagar os dados.</div>
@@ -171,7 +195,7 @@
         </div>
       </section>
 
-      <section class="flow-card" id="proposta" aria-labelledby="proposalTitle">
+      <section class="flow-card" id="proposta" role="tabpanel" aria-labelledby="tab-escala" data-screen-panel="escala" data-company-only>
         <header class="section-head">
           <div class="step-number">06</div>
           <div><p class="eyebrow">CENÁRIO PARA TESTE</p><h2 id="proposalTitle">Nova escala</h2>
@@ -198,12 +222,13 @@
           <div id="modelMessage" class="action-message" role="status" hidden></div>
           <div class="calendar-heading"><div><h3>Editor do ciclo</h3><p>Marque Trabalho ou Folga para cada código e semana.</p></div>
             <span class="calendar-key"><i class="key-work"></i> Trabalho <i class="key-rest"></i> Folga</span></div>
+          <div id="proposalEditor" class="proposal-editor" aria-live="polite"></div>
           <div id="cycleCalendar" class="calendar-container" aria-live="polite"></div>
           <p class="inline-note">O modelo é somente uma sugestão configurável. A grade não aplica regras legais nem exceções de feriado por data.</p>
         </div>
       </section>
 
-      <section class="flow-card result-card" id="resultado" aria-labelledby="resultTitle">
+      <section class="flow-card result-card" id="resultado" role="tabpanel" aria-labelledby="tab-diagnostico" data-screen-panel="diagnostico" data-company-only>
         <header class="section-head section-head-spread">
           <div class="section-heading-with-step"><div class="step-number">04</div><div>
             <p class="eyebrow">DIAGNÓSTICO DA JORNADA</p><h2 id="resultTitle">Diagnóstico da escala</h2>
@@ -220,7 +245,7 @@
         </div>
       </section>
 
-      <section class="flow-card" id="calculos" aria-labelledby="calculationsTitle">
+      <section class="flow-card" id="calculos" role="tabpanel" aria-labelledby="tab-calculos" data-screen-panel="calculos" data-company-only>
         <header class="section-head section-head-spread">
           <div class="section-heading-with-step"><div class="step-number">05</div><div>
             <p class="eyebrow">COMPARAÇÃO DE JORNADA</p><h2 id="calculationsTitle">Cálculos</h2>
@@ -231,7 +256,7 @@
         <div class="section-body"><div id="calculationResults"><div class="result-empty"><span class="empty-symbol" aria-hidden="true">Σ</span><strong>Os cálculos aparecem aqui</strong><span>Gere o diagnóstico depois de preencher empregados, horários e escala.</span></div></div></div>
       </section>
 
-      <section class="flow-card" id="dimensionamento" aria-labelledby="dimensioningTitle">
+      <section class="flow-card" id="dimensionamento" role="tabpanel" aria-labelledby="tab-dimensionamento" data-screen-panel="dimensionamento" data-company-only>
         <header class="section-head">
           <div class="section-heading-with-step"><div class="step-number">07</div><div>
             <p class="eyebrow">COBERTURA OPERACIONAL</p><h2 id="dimensioningTitle">Dimensionamento</h2>
@@ -241,7 +266,7 @@
         <div class="section-body"><div id="dimensioningResults"><div class="result-empty"><span class="empty-symbol" aria-hidden="true">↗</span><strong>Dimensionamento após o diagnóstico</strong><span>Os resultados usam as metas e os horários configurados para a empresa.</span></div></div></div>
       </section>
 
-      <section class="flow-card" id="checklist" aria-labelledby="checklistTitle">
+      <section class="flow-card" id="checklist" role="tabpanel" aria-labelledby="tab-checklist" data-screen-panel="checklist" data-company-only>
         <header class="section-head">
           <div class="section-heading-with-step"><div class="step-number">08</div><div>
             <p class="eyebrow">CONFERÊNCIA DOS DADOS</p><h2 id="checklistTitle">Checklist</h2>
@@ -251,7 +276,7 @@
         <div class="section-body"><div id="checklistItems" class="checklist-items"></div></div>
       </section>
 
-      <section class="flow-card" id="documentos" aria-labelledby="documentsTitle">
+      <section class="flow-card" id="documentos" role="tabpanel" aria-labelledby="tab-documentos" data-screen-panel="documentos" data-company-only>
         <header class="section-head">
           <div class="section-heading-with-step"><div class="step-number">09</div><div>
             <p class="eyebrow">ARQUIVOS DA SESSÃO</p><h2 id="documentsTitle">Documentos</h2>
@@ -268,6 +293,7 @@
             <button type="button" class="button button-outline-dark" data-action="import-json">Importar backup</button>
             <input id="restoreFile" type="file" accept=".json,application/json" hidden>
             <input id="workbookFile" type="file" accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv" hidden>
+            <input id="schedulePdfFile" type="file" accept="application/pdf,.pdf" hidden>
           </div>
           <p class="inline-note">Os arquivos são gerados ou lidos somente após sua ação. Nada é enviado para um servidor.</p>
           <div id="documentMessage" class="action-message" role="status" hidden></div>
@@ -275,7 +301,7 @@
       </section>
     </div>
 
-    <section class="method-note content-width" data-company-required hidden><div class="method-icon" aria-hidden="true">i</div><div>
+    <section class="method-note content-width" data-screen-panel="diagnostico calculos dimensionamento checklist documentos escala" data-company-only><div class="method-icon" aria-hidden="true">i</div><div>
       <strong>Simulação operacional, sem parecer jurídico</strong>
       <p>Os resultados usam os horários, dias e metas informados. A equivalência de jornadas e as lacunas de cobertura são referências descritivas; o sistema não determina quadro final, custos ou parecer jurídico.</p>
     </div></section>

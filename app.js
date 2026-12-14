@@ -12,6 +12,9 @@
   let participants = [];
   let nextPerson = 1;
   let resultExists = false;
+  let activeTab = "inicio";
+  let pdfImportRows = [];
+  let pdfJsPromise = null;
 
   function escapeHtml(value) {
     return String(value == null ? "" : value).replace(/[&<>"']/g, (char) => ({
@@ -61,6 +64,11 @@
     element.textContent = message || "";
     element.className = "action-message" + (kind ? " " + kind : "");
     element.hidden = !message;
+  }
+
+  function setImportMessage(message, kind) {
+    setMessage("companyImportMessage", message, kind);
+    setMessage("documentMessage", message, kind);
   }
 
   function localDateValue() {
@@ -136,6 +144,8 @@
     participants = (data.participants || []).map((person) => ({
       ...person,
       currentDays: (person.currentDays || []).slice(),
+      currentWeekMinutes: (person.currentWeekMinutes || []).slice(),
+      currentShifts: (person.currentShifts || DAYS.map(() => ({ start: "", end: "", breakMinutes: "", breakStart: "" }))).map((shift) => ({ ...shift })),
       proposedWeeks: (person.proposedWeeks || []).map((week) => week.slice())
     }));
     nextPerson = Number(data.nextPerson) || participants.length + 1;
@@ -205,12 +215,14 @@
         (pendingCompanyRemovalId === company.id ? "Confirmar remoção" : "Remover") + "</button></div></article>";
     }).join("");
     const hasCompany = Boolean(currentCompany());
-    $$('[data-company-required]').forEach((element) => { element.hidden = !hasCompany; });
+    const exportButton = $("#companyExport");
+    if (exportButton) exportButton.disabled = !companies.length;
     const startButton = $('[data-action="start-5x2"]');
     if (startButton) startButton.innerHTML = hasCompany
       ? 'Começar simulação 5x2 <span aria-hidden="true">→</span>'
       : 'Cadastrar primeira empresa <span aria-hidden="true">→</span>';
     renderChecklist();
+    showTab(activeTab);
   }
 
   function setActiveCompany(companyId) {
@@ -292,27 +304,63 @@
         const input = $('[data-field="' + name + '"]', card);
         return input ? input.value : "";
       };
-      const currentDays = $$("[data-current-day]:checked", card)
-        .map((input) => Number(input.dataset.currentDay));
+      const currentWeekMinutes = DAYS.map((_, day) => {
+        const hours = $('[data-week-hours="' + day + '"]', card);
+        const minutes = $('[data-week-minutes="' + day + '"]', card);
+        if (!hours || !minutes || (hours.value === "" && minutes.value === "")) return null;
+        return Math.max(0, Number(hours.value || 0) * 60 + Number(minutes.value || 0));
+      });
+      const shiftRows = $$(".current-schedule-row").filter((row) => row.dataset.personId === card.dataset.personId);
+      const currentShifts = DAYS.map((_, day) => {
+        const row = shiftRows.find((item) => Number(item.dataset.day) === day);
+        const read = (field) => {
+          const input = row && $('[data-shift-field="' + field + '"]', row);
+          return input ? input.value : "";
+        };
+        return { start: read("start"), end: read("end"), breakMinutes: read("breakMinutes"), breakStart: read("breakStart") };
+      });
+      const hasWeekInput = currentWeekMinutes.some((minutes) => minutes != null);
+      const explicitDays = hasWeekInput
+        ? currentWeekMinutes.map((minutes, day) => minutes > 0 ? day : -1).filter((day) => day >= 0)
+        : currentShifts.map((shift, day) => shift.start && shift.end ? day : -1).filter((day) => day >= 0);
+      const scale = value("currentScale") || "6x1";
+      const workDays = Math.max(1, Math.min(7, Number(value("workDaysPerWeek")) || (scale === "5x2" ? 5 : scale === "12x36" ? 4 : 6)));
+      const currentDays = hasWeekInput ? explicitDays : explicitDays.length ? explicitDays : scale === "12x36" ? [0, 2, 4, 6]
+        : Array.from({ length: scale === "5x2" ? 5 : workDays }, (_, day) => day);
       const weeks = cycleCount() || 1;
-      const proposedWeeks = Array.from({ length: weeks }, (_, week) =>
-        $$('[data-proposed-week="' + week + '"]:checked', card)
-          .map((input) => Number(input.dataset.proposedDay))
-      );
+      const proposalInputs = $$("#proposalEditor [data-proposed-week]").filter((input) => input.dataset.personId === card.dataset.personId);
+      const proposedWeeks = Array.from({ length: weeks }, (_, week) => proposalInputs
+        .filter((input) => Number(input.dataset.proposedWeek) === week && input.checked)
+        .map((input) => Number(input.dataset.proposedDay)));
+      const firstShift = currentShifts.find((shift) => shift.start && shift.end) || {};
+      const breakMinutes = firstShift.breakMinutes != null && firstShift.breakMinutes !== "" ? firstShift.breakMinutes : (value("breakMinutes") || "0");
       return {
         id: card.dataset.personId,
         code: value("code").trim(),
         name: value("name").trim(),
         admissionDate: value("admissionDate"),
         role: value("role").trim(),
-        team: value("team").trim(),
+        team: value("role").trim(),
         salary: value("salary"),
-        payBasis: value("payBasis") || "Mensal",
+        payBasis: value("payBasis") || "Mensalista",
+        contractualWeeklyHours: value("contractualWeeklyHours"),
+        workDaysPerWeek: value("workDaysPerWeek"),
+        hoursPerDay: value("hoursPerDay"),
+        minutesPerDay: value("minutesPerDay"),
+        currentScale: scale,
+        breakMinutes: value("breakMinutes"),
+        sundayRotation: value("sundayRotation"),
+        higherEducation: value("higherEducation"),
+        monthlyCompensation: value("monthlyCompensation"),
+        averageOvertime: value("averageOvertime"),
+        publicContract: value("publicContract"),
         currentDays,
-        currentStart: value("currentStart"),
-        currentEnd: value("currentEnd"),
-        currentBreakMinutes: value("currentBreakMinutes"),
-        currentBreakStart: value("currentBreakStart"),
+        currentWeekMinutes,
+        currentShifts,
+        currentStart: firstShift.start || "",
+        currentEnd: firstShift.end || "",
+        currentBreakMinutes: breakMinutes,
+        currentBreakStart: firstShift.breakStart || "",
         proposedWeeks,
         proposedStart: value("proposedStart"),
         proposedEnd: value("proposedEnd"),
@@ -359,57 +407,120 @@
   }
 
   function renderPerson(person) {
-    const weeks = cycleCount() || 1;
-    const currentDays = person.currentDays || [];
-    const proposalWeeks = person.proposedWeeks || [];
-    const weekCards = Array.from({ length: weeks }, (_, week) =>
-      '<div class="week-editor"><div class="week-label">Semana ' + (week + 1) + "</div>" +
-      dayPicker("proposal", week, proposalWeeks[week] || []) + "</div>"
-    ).join("");
-
+    const fieldSelect = (label, key, value, options) => '<label class="field"><span>' + escapeHtml(label) +
+      '</span><select data-field="' + key + '">' + options.map((option) => '<option value="' + escapeHtml(option) + '"' +
+      (value === option ? " selected" : "") + ">" + escapeHtml(option) + "</option>").join("") + "</select></label>";
+    const weekGrid = DAYS.map((day, index) => {
+      const minutes = (person.currentWeekMinutes || [])[index];
+      const hoursValue = minutes == null ? "" : Math.floor(minutes / 60);
+      const minutesValue = minutes == null ? "" : minutes % 60;
+      return '<div class="week-hour-day"><span>' + day + '</span><div class="week-hour-inputs">' +
+        '<label><input type="number" min="0" max="24" step="1" inputmode="numeric" placeholder="0" data-week-hours="' + index + '" value="' +
+        escapeHtml(hoursValue) + '" aria-label="Horas de ' + day + '"></label><b>h</b>' +
+        '<label><input type="number" min="0" max="59" step="1" inputmode="numeric" placeholder="00" data-week-minutes="' + index + '" value="' +
+        escapeHtml(minutesValue) + '" aria-label="Minutos de ' + day + '"></label><b>min</b></div></div>';
+    }).join("");
+    const dailyText = (Number(person.hoursPerDay || 7) * 60 + Number(person.minutesPerDay || 20));
+    const scheduledDays = Number(person.workDaysPerWeek || 6);
+    const defaultTotal = dailyText * scheduledDays;
+    const contractTotal = Number(person.contractualWeeklyHours || 44) * 60;
+    const conference = "Conferência: " + scheduledDays + " dias × " + Math.floor(dailyText / 60) + "h" +
+      String(dailyText % 60).padStart(2, "0") + " = " + formatNumber(defaultTotal / 60) + "h por semana" +
+      (contractTotal && defaultTotal !== contractTotal ? " · jornada contratual: " + formatNumber(contractTotal / 60) + "h" : "");
     return '<article class="participant-card" data-person-id="' + escapeHtml(person.id) + '">' +
       '<header class="participant-head"><div><span class="participant-index">' +
       escapeHtml(person.code) + '</span><span class="participant-subtitle">' + escapeHtml(person.name || "Empregado sem nome") + '</span></div>' +
-      '<button type="button" class="remove-person" data-action="remove-person" data-id="' +
-      escapeHtml(person.id) + '">Remover linha</button></header>' +
-      '<div class="person-meta-grid">' +
-      textField("Nome completo", "name", person.name, "text",
-        'maxlength="120" required', "Conforme cadastro da empresa") +
-      textField("Código ou matrícula", "code", person.code, "text",
-        'maxlength="20" spellcheck="false" required', "Ex.: E001") +
-      textField("Data de admissão", "admissionDate", person.admissionDate || "", "date", "", "Opcional") +
-      textField("Cargo", "role", person.role || "", "text", 'maxlength="80"', "Opcional") +
-      textField("Equipe ou turno", "team", person.team, "text",
-        'maxlength="24" spellcheck="false"', "Opcional. Ex.: A ou T2") +
-      textField("Salário base (R$)", "salary", person.salary || "", "number",
-        'min="0" max="99999999" step="0.01" inputmode="decimal"', "Opcional") +
-      '<label class="field"><span>Forma de pagamento</span><select data-field="payBasis"><option value="Mensal"' +
-      (person.payBasis === "Por hora" ? "" : " selected") + '>Mensal</option><option value="Por hora"' +
-      (person.payBasis === "Por hora" ? " selected" : "") + '>Por hora</option></select></label>' +
-      "</div><div class=\"schedule-pair\">" +
-      '<section class="person-schedule"><div class="subsection-head"><h4>Jornada atual</h4><span>Repetida no ciclo</span></div>' +
-      '<div class="field"><span class="field-label">Dias de trabalho</span>' +
-      dayPicker("current", 0, currentDays) + "</div>" +
-      '<div class="form-grid person-time-grid">' +
-      textField("Entrada", "currentStart", person.currentStart, "time", "", "") +
-      textField("Saída", "currentEnd", person.currentEnd, "time", "", "") +
-      textField("Intervalo (minutos)", "currentBreakMinutes", person.currentBreakMinutes, "number",
-        'min="0" max="720" step="5" inputmode="numeric"', "Informe inclusive 0") +
-      textField("Início do intervalo", "currentBreakStart", person.currentBreakStart, "time", "",
-        "Necessário se houver intervalo") +
-      "</div></section>" +
-      '<section class="person-schedule proposed-schedule"><div class="subsection-head"><h4>Jornada proposta</h4><span>Horários vazios usam o padrão</span></div>' +
-      '<div class="weeks-editor">' + weekCards + "</div>" +
-      '<div class="form-grid person-time-grid">' +
-      textField("Entrada individual (opcional)", "proposedStart", person.proposedStart, "time", "",
-        "Vazio usa a entrada padrão") +
-      textField("Saída individual (opcional)", "proposedEnd", person.proposedEnd, "time", "",
-        "Vazio usa a saída padrão") +
-      textField("Intervalo individual (opcional)", "proposedBreakMinutes", person.proposedBreakMinutes, "number",
-        'min="0" max="720" step="5" inputmode="numeric"', "Vazio usa o intervalo padrão") +
-      textField("Início individual do intervalo", "proposedBreakStart", person.proposedBreakStart, "time", "",
-        "Vazio usa o início padrão") +
-      "</div></section></div></article>";
+      '<button type="button" class="remove-person" data-action="remove-person" data-id="' + escapeHtml(person.id) + '">Remover</button></header>' +
+      '<div class="person-form-body"><div class="person-meta-grid employee-grid">' +
+      textField("Matrícula", "code", person.code, "text", 'maxlength="20" spellcheck="false" required', "") +
+      textField("Nome", "name", person.name, "text", 'maxlength="120" required', "") +
+      textField("Cargo ou equipe", "role", person.role || person.team || "", "text", 'maxlength="80"', "") +
+      fieldSelect("Forma de pagamento", "payBasis", person.payBasis || "Mensalista", ["Mensalista", "Horista"]) +
+      textField("Salário mensal (R$)", "salary", person.salary || "", "number", 'min="0" max="99999999" step="0.01" inputmode="decimal"', "") +
+      textField("Jornada semanal contratual (h)", "contractualWeeklyHours", person.contractualWeeklyHours || "44", "number", 'min="0" max="168" step="0.25" inputmode="decimal"', "") +
+      textField("Dias trabalhados por semana", "workDaysPerWeek", person.workDaysPerWeek || "6", "number", 'min="0" max="7" step="1" inputmode="numeric"', "") +
+      '<label class="field"><span>Horas por dia</span><span class="daily-hours-input"><input type="number" min="0" max="24" step="1" inputmode="numeric" data-field="hoursPerDay" value="' +
+      escapeHtml(person.hoursPerDay || "7") + '" aria-label="Horas por dia"><b>h</b><input type="number" min="0" max="59" step="1" inputmode="numeric" data-field="minutesPerDay" value="' +
+      escapeHtml(person.minutesPerDay || "20") + '" aria-label="Minutos por dia"><b>min</b></span><span class="field-hint">Horários de entrada e saída: informe na aba Escala, em cada dia.</span></label>' +
+      fieldSelect("Escala atual", "currentScale", person.currentScale || "6x1", ["6x1", "5x2", "12x36", "Personalizada"]) +
+      textField("Intervalo (min)", "breakMinutes", person.breakMinutes || "", "number", 'min="0" max="720" step="5" inputmode="numeric"', "Padrão conforme cadastro da empresa") +
+      fieldSelect("Revezamento quinzenal de domingo", "sundayRotation", person.sundayRotation || "Não", ["Não", "Sim"]) +
+      fieldSelect("Diploma de nível superior", "higherEducation", person.higherEducation || "Não", ["Não", "Sim"]) +
+      textField("Remuneração mensal total (R$)", "monthlyCompensation", person.monthlyCompensation || "", "number", 'min="0" max="99999999" step="0.01" inputmode="decimal"', "") +
+      textField("Média mensal de HE e outras variáveis (R$)", "averageOvertime", person.averageOvertime || "", "number", 'min="0" max="99999999" step="0.01" inputmode="decimal"', "") +
+      fieldSelect("Contrato com o poder público", "publicContract", person.publicContract || "Não", ["Não", "Sim"]) +
+      '</div><div class="week-hours-section"><div class="week-hours-heading"><div><strong>Semana atual (horas por dia)</strong><span>Opcional; 0 ou em branco = folga</span></div><span class="week-hours-hint">Informe a jornada observada em cada dia.</span></div>' +
+      '<div class="week-hours-grid">' + weekGrid + '</div><p class="week-conference" data-week-conference>' + escapeHtml(conference) + '</p></div>' +
+      '<input type="hidden" data-field="admissionDate" value="' + escapeHtml(person.admissionDate || "") + '"></div></article>';
+  }
+
+  function renderCurrentSchedule() {
+    const target = $("#currentScheduleEditor");
+    if (!target) return;
+    if (!participants.length) {
+      target.innerHTML = '<div class="calendar-empty">Adicione empregados para informar os horários atuais por dia.</div>';
+      return;
+    }
+    const rows = participants.flatMap((person) => DAYS.map((dayName, day) => {
+      const shift = (person.currentShifts || [])[day] || {};
+      const timeField = (field, label, value, type) => '<td><label class="schedule-cell-field"><span class="visually-hidden">' + escapeHtml(label) +
+        '</span><input type="' + type + '" data-shift-field="' + field + '" value="' + escapeHtml(value || "") + '" aria-label="' +
+        escapeHtml(person.code + " · " + dayName + " · " + label) + '"></label></td>';
+      return '<tr class="current-schedule-row" data-person-id="' + escapeHtml(person.id) + '" data-day="' + day + '"><th scope="row">' +
+        escapeHtml(person.code || person.name || "Empregado") + '<small>' + dayName + '</small></th>' +
+        timeField("start", "Entrada", shift.start, "time") + timeField("breakStart", "Início do intervalo", shift.breakStart, "time") +
+        timeField("breakMinutes", "Intervalo (min)", shift.breakMinutes, "number") + timeField("end", "Saída", shift.end, "time") + "</tr>";
+    })).join("");
+    target.innerHTML = '<div class="table-scroll"><table class="current-schedule-table"><thead><tr><th>Empregado / dia</th><th>Entrada</th><th>Início do intervalo</th><th>Intervalo (min)</th><th>Saída</th></tr></thead><tbody>' +
+      rows + '</tbody></table></div>';
+  }
+
+  function renderProposalEditor() {
+    const target = $("#proposalEditor");
+    if (!target) return;
+    const weeks = cycleCount();
+    if (!participants.length) {
+      target.innerHTML = '<div class="calendar-empty">Adicione empregados para configurar a nova escala.</div>';
+      return;
+    }
+    if (!weeks) {
+      target.innerHTML = '<div class="calendar-empty">Escolha o ciclo da escala para editar os dias de cada empregado.</div>';
+      return;
+    }
+    target.innerHTML = participants.map((person) => {
+      const cards = Array.from({ length: weeks }, (_, week) => {
+        const days = person.proposedWeeks && person.proposedWeeks[week] || [];
+        const options = DAYS.map((dayName, day) => '<label class="day-chip"><input type="checkbox" data-proposed-week="' + week +
+          '" data-proposed-day="' + day + '" data-person-id="' + escapeHtml(person.id) + '"' +
+          (days.includes(day) ? " checked" : "") + '><span>' + dayName + '</span></label>').join("");
+        return '<fieldset class="proposal-week"><legend>Semana ' + (week + 1) + '</legend><div class="day-options">' + options + '</div></fieldset>';
+      }).join("");
+      return '<article class="proposal-person"><header><strong>' + escapeHtml(person.name || person.code || "Empregado") +
+        '</strong><span>' + escapeHtml(person.code || "") + '</span></header>' + cards + '</article>';
+    }).join("");
+  }
+
+  function updateWeekConference(card) {
+    const target = $("[data-week-conference]", card);
+    if (!target) return;
+    const hoursPerDay = Number($('[data-field="hoursPerDay"]', card).value || 0);
+    const minutesPerDay = Number($('[data-field="minutesPerDay"]', card).value || 0);
+    const workDays = Number($('[data-field="workDaysPerWeek"]', card).value || 0);
+    const entries = DAYS.map((_, day) => {
+      const hours = $('[data-week-hours="' + day + '"]', card);
+      const minutes = $('[data-week-minutes="' + day + '"]', card);
+      if (hours.value === "" && minutes.value === "") return null;
+      return Number(hours.value || 0) * 60 + Number(minutes.value || 0);
+    });
+    const explicit = entries.some((value) => value != null);
+    const count = explicit ? entries.filter((value) => value > 0).length : workDays;
+    const total = explicit ? entries.reduce((sum, value) => sum + (value || 0), 0) : workDays * (hoursPerDay * 60 + minutesPerDay);
+    const daily = explicit ? null : (hoursPerDay * 60 + minutesPerDay);
+    const dailyText = daily == null ? "" : Math.floor(daily / 60) + "h" + String(daily % 60).padStart(2, "0");
+    const actual = Math.floor(total / 60) + "h" + String(total % 60).padStart(2, "0");
+    const contract = Number($('[data-field="contractualWeeklyHours"]', card).value || 0);
+    target.textContent = (explicit ? "Conferência: " + count + " dias · " : "Conferência: " + count + " dias × " + dailyText + " = ") +
+      actual + " por semana" + (contract && total !== contract * 60 ? " · jornada contratual: " + formatNumber(contract) + "h" : "");
   }
 
   function renderParticipants() {
@@ -417,6 +528,8 @@
     list.innerHTML = participants.length
       ? participants.map(renderPerson).join("")
       : '<div class="empty-state"><span class="empty-state-icon" aria-hidden="true">+</span><div><strong>Nenhum empregado cadastrado</strong><span>Adicione uma ficha por empregado para comparar horários e cobertura.</span></div></div>';
+    renderCurrentSchedule();
+    renderProposalEditor();
     renderCalendar();
     renderChecklist();
   }
@@ -462,7 +575,11 @@
     participants = readPeople();
     const code = "P" + String(nextPerson).padStart(2, "0");
     participants.push({
-      id: "person-" + nextPerson, code, name: "", admissionDate: "", role: "", team: "", salary: "", payBasis: "Mensal", currentDays: [],
+      id: "person-" + nextPerson, code, name: "", admissionDate: "", role: "", team: "", salary: "", payBasis: "Mensalista",
+      contractualWeeklyHours: "44", workDaysPerWeek: "6", hoursPerDay: "7", minutesPerDay: "20", currentScale: "6x1",
+      breakMinutes: "", sundayRotation: "Não", higherEducation: "Não", monthlyCompensation: "", averageOvertime: "", publicContract: "Não",
+      currentDays: [], currentWeekMinutes: DAYS.map(() => null),
+      currentShifts: DAYS.map(() => ({ start: "", end: "", breakMinutes: "", breakStart: "" })),
       currentStart: "", currentEnd: "", currentBreakMinutes: "", currentBreakStart: "",
       proposedWeeks: Array.from({ length: cycleCount() || 1 }, () => []),
       proposedStart: "", proposedEnd: "", proposedBreakMinutes: "", proposedBreakStart: ""
@@ -550,17 +667,18 @@
     return end - start;
   }
 
-  function effectiveSchedule(person, type) {
+  function effectiveSchedule(person, type, day) {
     const proposed = type === "proposed";
-    const start = proposed ? (person.proposedStart || $("#proposalStart").value) : person.currentStart;
-    const end = proposed ? (person.proposedEnd || $("#proposalEnd").value) : person.currentEnd;
+    const shift = !proposed && Number.isInteger(day) ? (person.currentShifts || [])[day] || {} : {};
+    const start = proposed ? (person.proposedStart || $("#proposalStart").value) : (shift.start || person.currentStart);
+    const end = proposed ? (person.proposedEnd || $("#proposalEnd").value) : (shift.end || person.currentEnd);
     const breakText = proposed
       ? (person.proposedBreakMinutes !== "" ? person.proposedBreakMinutes : $("#proposalBreakMinutes").value)
-      : person.currentBreakMinutes;
+      : (shift.breakMinutes !== "" && shift.breakMinutes != null ? shift.breakMinutes : person.breakMinutes || person.currentBreakMinutes || "0");
     const breakMinutes = number(breakText);
     const breakStart = proposed
       ? (person.proposedBreakStart || $("#proposalBreakStart").value)
-      : person.currentBreakStart;
+      : (shift.breakStart || person.currentBreakStart);
     const startMinute = parseTime(start);
     let endMinute = parseTime(end);
     if (startMinute != null && endMinute != null && endMinute <= startMinute) endMinute += 1440;
@@ -623,7 +741,6 @@
   function coverageFor(type, day, week, weeks, slot, scheduleById) {
     let coverage = 0;
     participants.forEach((person) => {
-      const schedule = scheduleById.get(person.id);
       const covered = [-1, 0, 1].some((offset) => {
         const cycleDays = weeks * 7;
         const position = ((week * 7 + day + offset) % cycleDays + cycleDays) % cycleDays;
@@ -633,6 +750,9 @@
           ? person.currentDays.includes(shiftDay)
           : (person.proposedWeeks[shiftWeek] || []).includes(shiftDay);
         if (!works) return false;
+
+        const schedule = type === "current" ? effectiveSchedule(person, "current", shiftDay) : scheduleById.get(person.id);
+        if (!schedule || schedule.startMinute == null || schedule.endMinute == null) return false;
 
         const shiftStart = schedule.startMinute + offset * 1440;
         const shiftEnd = schedule.endMinute + offset * 1440;
@@ -672,6 +792,20 @@
   }
 
   function weeklyHours(person, type, schedules, weeks) {
+    if (type === "current") {
+      const explicitWeek = person.currentWeekMinutes || [];
+      if (explicitWeek.some((minutes) => minutes != null)) {
+        return explicitWeek.reduce((sum, minutes) => sum + (minutes || 0), 0) / 60;
+      }
+      const baseMinutes = Math.max(0, Number(person.hoursPerDay || 7) * 60 + Number(person.minutesPerDay || 20));
+      const total = person.currentDays.reduce((sum, day) => {
+        const schedule = effectiveSchedule(person, "current", day);
+        const duration = netMinutes(schedule);
+        return sum + (duration == null ? baseMinutes : duration);
+      }, 0);
+      if (person.currentScale === "12x36") return total / Math.max(1, person.currentDays.length) * 3.5 / 60;
+      return total / 60;
+    }
     const minutes = netMinutes(schedules.get(person.id));
     if (minutes == null) return null;
     let days = 0;
@@ -718,9 +852,10 @@
       if (person.proposedWeeks.length !== weeks || person.proposedWeeks.some((days) => !days.length)) {
         errors.push(code + ": selecione ao menos um dia de trabalho em cada semana proposta.");
       }
-      const current = effectiveSchedule(person, "current");
+      const currentByDay = person.currentDays.map((day) => ({ day, schedule: effectiveSchedule(person, "current", day) }));
+      const current = currentByDay.length ? currentByDay[0].schedule : effectiveSchedule(person, "current");
       const proposed = effectiveSchedule(person, "proposed");
-      validateSchedule(current, code + " · escala atual", errors);
+      currentByDay.forEach(({ day, schedule }) => validateSchedule(schedule, code + " · " + DAYS[day] + " · escala atual", errors));
       validateSchedule(proposed, code + " · proposta", errors);
       currentSchedules.set(person.id, current);
       proposedSchedules.set(person.id, proposed);
@@ -774,8 +909,8 @@
     const rows = participants.map((person) => {
       const current = weeklyHours(person, "current", config.currentSchedules, config.weeks);
       const proposed = weeklyHours(person, "proposed", config.proposedSchedules, config.weeks);
-      const currentSchedule = config.currentSchedules.get(person.id);
       const proposedSchedule = config.proposedSchedules.get(person.id);
+      const currentDaily = person.currentDays.length ? current / person.currentDays.length : null;
       const averageDays = person.proposedWeeks.reduce((sum, days) => sum + days.length, 0) / config.weeks;
       const currentRest = DAYS.filter((_, day) => !person.currentDays.includes(day)).join(", ");
       const proposedRest = DAYS.filter((_, day) => !(person.proposedWeeks[0] || []).includes(day)).join(", ");
@@ -783,7 +918,7 @@
       return "<tr><th scope=\"row\"><strong>" + escapeHtml(person.name || person.code) + "</strong><span>" +
         escapeHtml(person.code + (person.team ? " · " + person.team : "")) + "</span></th><td>" + person.currentDays.length +
         "</td><td>" + (currentRest || "—") + "</td><td>" +
-        formatNumber((currentSchedule.endMinute - currentSchedule.startMinute - currentSchedule.breakMinutes) / 60) +
+        formatNumber(currentDaily) +
         " h</td><td>" + formatNumber(current) + " h</td><td>" + formatNumber(averageDays) +
         "</td><td>" + (proposedRest || "—") + "</td><td>" +
         formatNumber((proposedSchedule.endMinute - proposedSchedule.startMinute - proposedSchedule.breakMinutes) / 60) +
@@ -806,13 +941,16 @@
       const current = weeklyHours(person, "current", config.currentSchedules, config.weeks);
       const proposed = weeklyHours(person, "proposed", config.proposedSchedules, config.weeks);
       const salary = number(person.salary);
-      const hourlyBase = salary == null ? null : person.payBasis === "Por hora" ? salary : (divisor ? salary / divisor : null);
+      const isHourly = person.payBasis === "Horista" || person.payBasis === "Por hora";
+      const hourlyBase = salary == null ? null : isHourly ? salary : (divisor ? salary / divisor : null);
       const overtimeHour = hourlyBase == null ? null : hourlyBase * (1 + premium / 100);
       return "<tr><th scope=\"row\"><strong>" + escapeHtml(person.name || person.code) + "</strong><span>" +
         escapeHtml(person.code) + "</span></th><td>" + formatNumber(current) + " h</td><td>" +
         formatNumber(proposed) + " h</td><td class=\"" + (proposed > current ? "delta-up" : proposed < current ? "delta-down" : "") + "\">" +
         (proposed > current ? "+" : "") + formatNumber(proposed - current) + " h</td><td>" +
-        (salary == null ? "—" : formatCurrency(salary) + " / " + (person.payBasis === "Por hora" ? "h" : "mês")) + "</td><td>" +
+        (salary == null ? "—" : formatCurrency(salary) + " / " + (isHourly ? "h" : "mês")) + "</td><td>" +
+        (number(person.monthlyCompensation) == null ? "—" : formatCurrency(number(person.monthlyCompensation))) + "</td><td>" +
+        (number(person.averageOvertime) == null ? "—" : formatCurrency(number(person.averageOvertime))) + "</td><td>" +
         (hourlyBase == null ? "—" : formatCurrency(hourlyBase) + "/h") + "</td><td>" +
         (overtimeHour == null ? "—" : formatCurrency(overtimeHour) + "/h") + "</td></tr>";
     }).join("");
@@ -824,7 +962,7 @@
       formatNumber(proposedTotal) + ' h/sem.</strong><small>Média semanal no ciclo</small></article><article class="result-calc-card"><span>Variação</span><strong class="' +
       (delta > 0 ? "delta-up" : delta < 0 ? "delta-down" : "") + '">' + (delta > 0 ? "+" : "") + formatNumber(delta) +
       ' h</strong><small>Proposta menos jornada atual</small></article></div><div class="table-scroll"><table class="calculation-table"><thead><tr>' +
-      '<th>Empregado</th><th>Jornada atual</th><th>Proposta</th><th>Variação</th><th>Salário informado</th><th>Valor hora base</th><th>Hora extra estimada</th>' +
+      '<th>Empregado</th><th>Jornada atual</th><th>Proposta</th><th>Variação</th><th>Salário informado</th><th>Remuneração mensal total</th><th>Média mensal HE e variáveis</th><th>Valor hora de referência</th><th>Hora extra estimada</th>' +
       "</tr></thead><tbody>" + rows + "</tbody></table></div><p class=\"calculation-note\">Valores-hora são aritmética informativa: salário mensal dividido pelo divisor informado pela empresa, ou valor cadastrado por hora. A hora extra usa o percentual informado. A página não determina horas extras devidas nem substitui a conferência da norma coletiva.</p>";
   }
 
@@ -869,7 +1007,10 @@
     const targetValue = number(targetText);
     const coverageReady = !targetText || (targetValue != null && targetValue >= 1 && targetValue <= 999 && Number.isInteger(targetValue));
     const employeesReady = participants.length > 0 && participants.every((person) => person.name && person.code);
-    const currentReady = participants.length > 0 && participants.every((person) => person.currentDays.length && person.currentStart && person.currentEnd && person.currentBreakMinutes !== "");
+    const currentReady = participants.length > 0 && participants.every((person) => person.currentDays.length && person.currentDays.every((day) => {
+      const shift = (person.currentShifts || [])[day] || {};
+      return Boolean(shift.start && shift.end);
+    }));
     const proposalReady = Boolean($("#scaleTemplate").value && cycleCount()) && participants.length > 0 &&
       participants.every((person) => person.proposedWeeks.length === cycleCount() && person.proposedWeeks.every((week) => week.length));
     const diagnosisReady = resultExists && $("#resultMessage").hidden && $("#staleMessage").hidden && !$("#results").hidden;
@@ -878,7 +1019,7 @@
       [Boolean(company && company.changeDate), "Data da virada definida", company && company.changeDate ? company.changeDate.split("-").reverse().join("/") : "Obrigatória no cadastro"],
       [Boolean(company && (!company.cnpj || validCnpj(company.cnpj))), "CNPJ conferido", company && company.cnpj ? company.cnpj : "Campo opcional"],
       [employeesReady, "Empregados identificados", participants.length ? participants.length + " registro(s) na empresa ativa" : "Adicione pelo menos um empregado"],
-      [currentReady, "Jornadas atuais preenchidas", currentReady ? "Dias, entrada, saída e intervalo informados" : "Complete a jornada atual de cada empregado"],
+      [currentReady, "Jornadas atuais preenchidas", currentReady ? "Dias e horários de cada dia informados" : "Complete entrada e saída por dia na aba Escala"],
       [Boolean(operatingDays && timeRangeReady && coverageReady), "Operação e meta configuradas", operatingDays && timeRangeReady && coverageReady ? (targetText ? "Dias, horários e meta geral informados" : "Dias e horários informados; meta geral opcional") : "Defina dias e horários e confira a meta geral"],
       [proposalReady, "Nova escala configurada", proposalReady ? "Modelo, ciclo e dias de trabalho preenchidos" : "Escolha o modelo e complete a grade proposta"],
       [diagnosisReady, "Diagnóstico atualizado", diagnosisReady ? "Resultados correspondem aos dados atuais" : "Gere o diagnóstico após preencher os dados"]
@@ -986,7 +1127,7 @@
         : "não informada") + " · Ciclo: " + config.weeks +
       (config.weeks === 1 ? " semana" : " semanas") + " · Modelo: " +
       escapeHtml($("#scaleTemplate").selectedOptions[0].textContent) + ".</span>" +
-      "<span>Horas líquidas = (saída − entrada, com ajuste de virada do dia − intervalo) × dias trabalhados; proposta é a média do ciclo.</span>" +
+      "<span>Jornada atual usa as horas da semana informadas ou os turnos cadastrados por dia. A proposta usa a média das semanas configuradas no ciclo.</span>" +
       "<span>Não é análise legal. Não inclui feriados por data, DSR, adicionais, encargos, faltas ou ausências.</span></div></div>";
   }
 
@@ -1081,7 +1222,7 @@
   function exportCsv() {
     const active = currentCompany();
     if (active) active.workspace = captureWorkspace();
-    const headers = ["Empresa", "CNPJ", "Atividade", "Data da virada", "Prevê 12x36", "Compensa repousos", "Divisor", "Compensa jornada até 10h", "Adicional extra (%)", "Empregado", "Código", "Admissão", "Cargo", "Equipe/turno", "Salário base", "Forma de pagamento", "Dias atuais", "Entrada atual", "Saída atual", "Intervalo atual (min)", "Início intervalo atual", "Dias propostos por semana", "Entrada proposta", "Saída proposta", "Intervalo proposto (min)", "Início intervalo proposto", "Ciclo (semanas)", "Modelo", "Abertura operação", "Fechamento operação", "Dias de operação", "Meta padrão", "Jornada semanal referência"];
+    const headers = ["Empresa", "CNPJ", "Atividade", "Data da virada", "Prevê 12x36", "Compensa repousos", "Divisor", "Compensa jornada até 10h", "Adicional extra (%)", "Matrícula", "Empregado", "Cargo ou equipe", "Forma de pagamento", "Salário mensal (R$)", "Jornada semanal contratual (h)", "Dias trabalhados por semana", "Horas por dia", "Minutos por dia", "Escala atual", "Intervalo (min)", "Revezamento quinzenal de domingo", "Diploma de nível superior", "Remuneração mensal total (R$)", "Média mensal de HE e variáveis (R$)", "Contrato com o poder público", "Semana atual (minutos JSON)", "Horários atuais por dia (JSON)", "Admissão", "Dias atuais", "Entrada atual", "Saída atual", "Intervalo atual (min)", "Início intervalo atual", "Dias propostos por semana", "Entrada proposta", "Saída proposta", "Intervalo proposto (min)", "Início intervalo proposto", "Ciclo (semanas)", "Modelo", "Abertura operação", "Fechamento operação", "Dias de operação", "Meta geral", "Jornada semanal referência"];
     const rows = [headers];
     const dayNames = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"];
     companies.forEach((company) => {
@@ -1093,15 +1234,17 @@
       const operation = [fields.openingTime, fields.closingTime,
         (workspace.operatingDays || []).map((day) => dayNames[day]).join(", "), fields.minimumCoverage, fields.referenceHours];
       const addPersonRow = (person) => rows.push(common.concat([
-        person.name, person.code, person.admissionDate, person.role, person.team, person.salary, person.payBasis,
+        person.code, person.name, person.role || person.team, person.payBasis, person.salary, person.contractualWeeklyHours,
+        person.workDaysPerWeek, person.hoursPerDay, person.minutesPerDay, person.currentScale, person.breakMinutes,
+        person.sundayRotation, person.higherEducation, person.monthlyCompensation, person.averageOvertime, person.publicContract,
+        JSON.stringify(person.currentWeekMinutes || []), JSON.stringify(person.currentShifts || []), person.admissionDate,
         (person.currentDays || []).map((day) => dayNames[day]).join(", "), person.currentStart, person.currentEnd,
         person.currentBreakMinutes, person.currentBreakStart,
         (person.proposedWeeks || []).map((week) => week.map((day) => dayNames[day]).join(",")).join(" | "),
         person.proposedStart, person.proposedEnd, person.proposedBreakMinutes, person.proposedBreakStart,
         fields.cycleWeeks, fields.scaleTemplate].concat(operation)));
       if (people.length) people.forEach(addPersonRow);
-      else rows.push(common.concat(["", "", "", "", "", "", "", "", "", "", "", "", "", fields.proposalStart, fields.proposalEnd,
-        fields.proposalBreakMinutes, fields.proposalBreakStart, fields.cycleWeeks, fields.scaleTemplate].concat(operation)));
+      else rows.push(common.concat(Array(29).fill(""), [fields.cycleWeeks, fields.scaleTemplate], operation));
     });
     const csv = "\uFEFF" + rows.map((row) => row.map(csvCell).join(";")).join("\r\n");
     downloadFile("gcont-empresas-e-escalas.csv", csv, "text/csv;charset=utf-8");
@@ -1131,7 +1274,7 @@
       const workspaces = new Map(companies.map((company) => [company.id, savedWorkspace(company)]));
       const companyHeaders = ["Empresa", "CNPJ", "Atividade", "Data da virada", "Prevê 12x36?", "Compensa repousos?", "Divisor", "Autoriza jornada estendida?", "Adicional de hora extra (%)", "Empresa ativa"];
       const operationHeaders = ["Empresa", "CNPJ", "Dias de funcionamento", "Abertura", "Fechamento", "Meta padrão", "Jornada semanal referência", "Ciclo da escala (semanas)", "Modelo de escala", "Entrada padrão", "Saída padrão", "Intervalo padrão (min)", "Início padrão do intervalo", "Defasagem inicial (dias)", "Deslocamento semanal (dias)"];
-      const employeeHeaders = ["Empresa", "CNPJ", "Nome", "Código", "Data de admissão", "Cargo", "Equipe / turno", "Salário base", "Forma de pagamento", "Dias atuais", "Entrada atual", "Saída atual", "Intervalo atual (min)", "Início intervalo atual", "Semanas propostas (JSON)", "Entrada proposta", "Saída proposta", "Intervalo proposto (min)", "Início intervalo proposto"];
+      const employeeHeaders = ["Empresa", "CNPJ", "Matrícula", "Nome", "Cargo ou equipe", "Forma de pagamento", "Salário mensal (R$)", "Jornada semanal contratual (h)", "Dias trabalhados por semana", "Horas por dia", "Minutos por dia", "Escala atual", "Intervalo (min)", "Revezamento quinzenal de domingo", "Diploma de nível superior", "Remuneração mensal total (R$)", "Média mensal de HE e outras variáveis (R$)", "Contrato com o poder público", "Semana atual (minutos JSON)", "Horários atuais por dia (JSON)", "Semanas propostas (JSON)", "Data de admissão", "Código", "Equipe / turno", "Salário base", "Dias atuais", "Entrada atual", "Saída atual", "Intervalo atual (min)", "Início intervalo atual", "Entrada proposta", "Saída proposta", "Intervalo proposto (min)", "Início intervalo proposto"];
       const companyRows = [];
       const operationRows = [];
       const employeeRows = [];
@@ -1154,14 +1297,20 @@
           "Defasagem inicial (dias)": fields.participantOffset || "", "Deslocamento semanal (dias)": fields.weeklyRotation || ""
         });
         (workspace.participants || []).forEach((person) => employeeRows.push({
-          "Empresa": company.name, "CNPJ": cnpj, "Nome": person.name || "", "Código": person.code || "",
-          "Data de admissão": person.admissionDate || "", "Cargo": person.role || "", "Equipe / turno": person.team || "",
-          "Salário base": person.salary || "", "Forma de pagamento": person.payBasis || "Mensal",
-          "Dias atuais": JSON.stringify(person.currentDays || []), "Entrada atual": person.currentStart || "", "Saída atual": person.currentEnd || "",
-          "Intervalo atual (min)": person.currentBreakMinutes || "", "Início intervalo atual": person.currentBreakStart || "",
-          "Semanas propostas (JSON)": JSON.stringify(person.proposedWeeks || []), "Entrada proposta": person.proposedStart || "",
-          "Saída proposta": person.proposedEnd || "", "Intervalo proposto (min)": person.proposedBreakMinutes || "",
-          "Início intervalo proposto": person.proposedBreakStart || ""
+          "Empresa": company.name, "CNPJ": cnpj, "Matrícula": person.code || "", "Nome": person.name || "",
+          "Cargo ou equipe": person.role || person.team || "", "Forma de pagamento": person.payBasis || "Mensalista",
+          "Salário mensal (R$)": person.salary || "", "Jornada semanal contratual (h)": person.contractualWeeklyHours || "44",
+          "Dias trabalhados por semana": person.workDaysPerWeek || "6", "Horas por dia": person.hoursPerDay || "7", "Minutos por dia": person.minutesPerDay || "20",
+          "Escala atual": person.currentScale || "6x1", "Intervalo (min)": person.breakMinutes || "",
+          "Revezamento quinzenal de domingo": person.sundayRotation || "Não", "Diploma de nível superior": person.higherEducation || "Não",
+          "Remuneração mensal total (R$)": person.monthlyCompensation || "", "Média mensal de HE e outras variáveis (R$)": person.averageOvertime || "",
+          "Contrato com o poder público": person.publicContract || "Não", "Semana atual (minutos JSON)": JSON.stringify(person.currentWeekMinutes || []),
+          "Horários atuais por dia (JSON)": JSON.stringify(person.currentShifts || []), "Semanas propostas (JSON)": JSON.stringify(person.proposedWeeks || []),
+          "Data de admissão": person.admissionDate || "", "Código": person.code || "", "Equipe / turno": person.team || "",
+          "Salário base": person.salary || "", "Dias atuais": JSON.stringify(person.currentDays || []), "Entrada atual": person.currentStart || "",
+          "Saída atual": person.currentEnd || "", "Intervalo atual (min)": person.currentBreakMinutes || "", "Início intervalo atual": person.currentBreakStart || "",
+          "Entrada proposta": person.proposedStart || "", "Saída proposta": person.proposedEnd || "",
+          "Intervalo proposto (min)": person.proposedBreakMinutes || "", "Início intervalo proposto": person.proposedBreakStart || ""
         }));
       });
       const book = window.XLSX.utils.book_new();
@@ -1264,7 +1413,275 @@
     return normalizedHeader(name) + "|" + compactCnpj(cnpj || "");
   }
 
+  function workbookArray(value) {
+    if (Array.isArray(value)) return value;
+    const text = workbookText(value);
+    if (!text) return [];
+    try {
+      const parsed = JSON.parse(text);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch (_) { return []; }
+  }
+
+  function workbookEmployee(row, id, weeks) {
+    const currentScaleText = workbookText(workbookValue(row, ["Escala atual"]));
+    const currentScale = ["5x2", "6x1", "12x36", "Personalizada"].includes(currentScaleText) ? currentScaleText : "6x1";
+    const rawMinutes = workbookArray(workbookValue(row, ["Semana atual (minutos JSON)"]));
+    const currentWeekMinutes = DAYS.map((_, day) => {
+      if (rawMinutes[day] == null || rawMinutes[day] === "") return null;
+      const value = Number(rawMinutes[day]);
+      return Number.isFinite(value) && value >= 0 ? value : null;
+    });
+    const oldDays = workbookDays(workbookValue(row, ["Dias atuais", "Dias da escala atual", "Dias de trabalho atuais"]));
+    const rawShifts = workbookArray(workbookValue(row, ["Horários atuais por dia (JSON)"]));
+    let currentShifts = DAYS.map((_, day) => {
+      const shift = rawShifts[day] && typeof rawShifts[day] === "object" ? rawShifts[day] : null;
+      return shift ? {
+        start: workbookTime(shift.start), end: workbookTime(shift.end),
+        breakMinutes: workbookNumber(shift.breakMinutes), breakStart: workbookTime(shift.breakStart)
+      } : { start: "", end: "", breakMinutes: "", breakStart: "" };
+    });
+    const legacyStart = workbookTime(workbookValue(row, ["Entrada atual"]));
+    const legacyEnd = workbookTime(workbookValue(row, ["Saída atual"]));
+    const legacyBreak = workbookNumber(workbookValue(row, ["Intervalo atual (min)", "Intervalo atual (minutos)"]));
+    const legacyBreakStart = workbookTime(workbookValue(row, ["Início intervalo atual", "Início do intervalo atual"]));
+    if (!rawShifts.length && legacyStart && legacyEnd) {
+      oldDays.forEach((day) => { currentShifts[day] = { start: legacyStart, end: legacyEnd, breakMinutes: legacyBreak, breakStart: legacyBreakStart }; });
+    }
+    let currentDays = oldDays;
+    if (!currentDays.length && currentWeekMinutes.some((minutes) => minutes != null)) {
+      currentDays = currentWeekMinutes.map((minutes, day) => minutes > 0 ? day : -1).filter((day) => day >= 0);
+    }
+    if (!currentDays.length) currentDays = currentShifts.map((shift, day) => shift.start && shift.end ? day : -1).filter((day) => day >= 0);
+    const weekCount = Number(workbookNumber(workbookValue(row, ["Dias trabalhados por semana"]))) || (currentScale === "5x2" ? 5 : currentScale === "12x36" ? 4 : 6);
+    if (!currentDays.length) currentDays = currentScale === "12x36" ? [0, 2, 4, 6]
+      : Array.from({ length: currentScale === "5x2" ? 5 : weekCount }, (_, day) => day);
+    const payBasis = normalizedHeader(workbookValue(row, ["Forma de pagamento", "Forma pagamento"]));
+    const hoursPerDay = workbookNumber(workbookValue(row, ["Horas por dia"]));
+    const minutesPerDay = workbookNumber(workbookValue(row, ["Minutos por dia"]));
+    return {
+      id, code: workbookText(workbookValue(row, ["Matrícula", "Código", "Codigo temporário", "Matricula"])),
+      name: workbookText(workbookValue(row, ["Nome", "Nome completo", "Empregado"])),
+      admissionDate: workbookDate(workbookValue(row, ["Data de admissão", "Admissão", "Data de admissao"])),
+      role: workbookText(workbookValue(row, ["Cargo ou equipe", "Cargo", "Função", "Funcao"])),
+      team: workbookText(workbookValue(row, ["Equipe / turno", "Equipe", "Turno", "Equipe/turno"])),
+      salary: workbookNumber(workbookValue(row, ["Salário mensal (R$)", "Salário base", "Salário", "Salario base", "Salario", "Valor hora"])),
+      payBasis: payBasis === "horista" || payBasis === "por hora" ? "Horista" : "Mensalista",
+      contractualWeeklyHours: workbookNumber(workbookValue(row, ["Jornada semanal contratual (h)"])) || "44",
+      workDaysPerWeek: String(weekCount), hoursPerDay: hoursPerDay !== "" ? hoursPerDay : (currentScale === "12x36" ? "12" : "7"),
+      minutesPerDay: minutesPerDay !== "" ? minutesPerDay : "20", currentScale,
+      breakMinutes: workbookNumber(workbookValue(row, ["Intervalo (min)"])) || "",
+      sundayRotation: normalizedHeader(workbookValue(row, ["Revezamento quinzenal de domingo"])) === "sim" ? "Sim" : "Não",
+      higherEducation: normalizedHeader(workbookValue(row, ["Diploma de nível superior"])) === "sim" ? "Sim" : "Não",
+      monthlyCompensation: workbookNumber(workbookValue(row, ["Remuneração mensal total (R$)"])),
+      averageOvertime: workbookNumber(workbookValue(row, ["Média mensal de HE e outras variáveis (R$)"])),
+      publicContract: normalizedHeader(workbookValue(row, ["Contrato com o poder público"])) === "sim" ? "Sim" : "Não",
+      currentDays, currentWeekMinutes, currentShifts,
+      currentStart: legacyStart, currentEnd: legacyEnd, currentBreakMinutes: legacyBreak || "0", currentBreakStart: legacyBreakStart,
+      proposedWeeks: workbookWeeks(workbookValue(row, ["Semanas propostas (JSON)", "Dias propostos por semana", "Dias propostos"]), weeks),
+      proposedStart: workbookTime(workbookValue(row, ["Entrada proposta"])), proposedEnd: workbookTime(workbookValue(row, ["Saída proposta"])),
+      proposedBreakMinutes: workbookNumber(workbookValue(row, ["Intervalo proposto (min)", "Intervalo proposto (minutos)"])),
+      proposedBreakStart: workbookTime(workbookValue(row, ["Início intervalo proposto", "Início do intervalo proposto"]))
+    };
+  }
+
+  function parsePdfDays(text) {
+    const pattern = /seg(?:unda)?(?:-feira)?|ter(?:ça|ca)?(?:-feira)?|qua(?:rta)?(?:-feira)?|qui(?:nta)?(?:-feira)?|sex(?:ta)?(?:-feira)?|s[áa]b(?:ado)?|dom(?:ingo)?/gi;
+    const matches = Array.from(String(text || "").matchAll(pattern));
+    const indexes = matches.map((match) => {
+      const token = normalizedHeader(match[0]).slice(0, 3);
+      return DAYS.findIndex((day) => normalizedHeader(day).slice(0, 3) === token);
+    }).filter((day) => day >= 0);
+    if (indexes.length === 2 && /\b(?:a|ate)\b|[-–]/i.test(text)) {
+      const start = Math.min(indexes[0], indexes[1]);
+      const end = Math.max(indexes[0], indexes[1]);
+      return Array.from({ length: end - start + 1 }, (_, offset) => start + offset);
+    }
+    return Array.from(new Set(indexes));
+  }
+
+  function parseSchedulePdfLine(line) {
+    const dateMatch = /\b\d{1,2}[/.\-]\d{1,2}[/.\-]\d{4}\b/.exec(line);
+    const times = Array.from(line.matchAll(/\b(?:[01]?\d|2[0-3]):[0-5]\d\b/g));
+    if (!dateMatch || times.length < 2) return null;
+    const prefix = line.slice(0, dateMatch.index).trim();
+    const firstSpace = prefix.search(/\s/);
+    if (firstSpace < 1) return null;
+    const code = prefix.slice(0, firstSpace).trim();
+    const name = prefix.slice(firstSpace).trim();
+    const firstTime = times[0];
+    const middle = line.slice(dateMatch.index + dateMatch[0].length, firstTime.index).trim();
+    const dayMatch = /seg(?:unda)?(?:-feira)?|ter(?:ça|ca)?(?:-feira)?|qua(?:rta)?(?:-feira)?|qui(?:nta)?(?:-feira)?|sex(?:ta)?(?:-feira)?|s[áa]b(?:ado)?|dom(?:ingo)?/i.exec(middle);
+    const days = parsePdfDays(dayMatch ? middle.slice(dayMatch.index) : "");
+    if (!days.length) return null;
+    const role = dayMatch ? middle.slice(0, dayMatch.index).replace(/[|:;,\-]+\s*$/, "").trim() : "";
+    let start = times[0][0];
+    let end = times[times.length - 1][0];
+    let breakStart = "";
+    let breakMinutes = "";
+    if (times.length >= 4) {
+      start = times[0][0];
+      breakStart = times[1][0];
+      const breakEnd = times[2][0];
+      let breakSpan = shiftMinutes(breakStart, breakEnd);
+      breakMinutes = breakSpan == null ? "" : String(breakSpan);
+      end = times[3][0];
+    } else if (times.length === 3) {
+      breakStart = times[1][0];
+    }
+    return {
+      code, name, admissionDate: workbookDate(dateMatch[0]), role, days,
+      start: workbookTime(start), end: workbookTime(end), breakStart, breakMinutes,
+      payBasis: "Mensalista", salary: ""
+    };
+  }
+
+  function pdfTextLines(items) {
+    const groups = [];
+    items.forEach((item) => {
+      if (!item || typeof item.str !== "string" || !item.str.trim()) return;
+      const transform = item.transform || [];
+      const x = Number(transform[4]) || 0;
+      const y = Number(transform[5]) || 0;
+      let group = groups.find((candidate) => Math.abs(candidate.y - y) <= 2.5);
+      if (!group) { group = { y, items: [] }; groups.push(group); }
+      group.items.push({ x, text: item.str.trim() });
+    });
+    return groups.sort((a, b) => b.y - a.y).map((group) => group.items.sort((a, b) => a.x - b.x)
+      .map((item) => item.text).join(" ").replace(/\s+/g, " ").trim()).filter(Boolean);
+  }
+
+  async function importSchedulePdf(file) {
+    setImportMessage("", "");
+    if (!currentCompany()) {
+      setImportMessage("Cadastre e selecione uma empresa antes de importar um quadro de horário.", "error");
+      return;
+    }
+    if (!file || file.size > 25 * 1024 * 1024) {
+      setImportMessage("Selecione um PDF de até 25 MB.", "error");
+      return;
+    }
+    try {
+      if (!pdfJsPromise) {
+        pdfJsPromise = import("./assets/vendor/pdfjs/package/build/pdf.min.mjs").then((pdfjs) => {
+          pdfjs.GlobalWorkerOptions.workerSrc = new URL("./assets/vendor/pdfjs/package/build/pdf.worker.min.mjs", document.baseURI).href;
+          return pdfjs;
+        });
+      }
+      const pdfjs = await pdfJsPromise;
+      const pdf = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()), isEvalSupported: false }).promise;
+      if (pdf.numPages > 100) throw new Error("O PDF tem mais de 100 páginas. Divida o arquivo e tente novamente.");
+      const lines = [];
+      for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber += 1) {
+        const page = await pdf.getPage(pageNumber);
+        const content = await page.getTextContent({ disableCombineTextItems: true });
+        lines.push(...pdfTextLines(content.items));
+      }
+      const seen = new Set();
+      pdfImportRows = lines.map(parseSchedulePdfLine).filter(Boolean).filter((row) => {
+        const key = normalizedHeader(row.code) + "|" + normalizedHeader(row.name);
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+      $("#pdfPreviewSummary").textContent = pdfImportRows.length
+        ? file.name + " · " + pdfImportRows.length + " empregado(s) reconhecido(s). Confira os dados antes de adicionar."
+        : file.name + " · Nenhum empregado foi reconhecido com segurança. Tente outra versão do relatório ou cadastre manualmente.";
+      $("#pdfPreviewRows").innerHTML = pdfImportRows.length
+        ? '<table class="team-table"><thead><tr><th>Matrícula</th><th>Nome</th><th>Data admissão</th><th>Cargo</th><th>Dias</th><th>Entrada</th><th>Intervalo</th><th>Saída</th><th>Forma de pagamento</th><th>Salário mensal (R$)</th></tr></thead><tbody>' +
+          pdfImportRows.map((row, index) => '<tr><td>' + escapeHtml(row.code) + '</td><td>' + escapeHtml(row.name) + '</td><td>' + escapeHtml(row.admissionDate ? row.admissionDate.split("-").reverse().join("/") : "—") +
+            '</td><td>' + escapeHtml(row.role || "—") + '</td><td>' + escapeHtml(row.days.map((day) => DAYS[day]).join(", ")) + '</td><td>' + escapeHtml(row.start) +
+            '</td><td>' + escapeHtml(row.breakMinutes ? row.breakMinutes + " min" : row.breakStart || "—") + '</td><td>' + escapeHtml(row.end) +
+            '</td><td><select aria-label="Forma de pagamento de ' + escapeHtml(row.name || row.code || "empregado") + '" data-pdf-payment="' + index + '"><option value="Mensalista"' + (row.payBasis !== "Horista" ? " selected" : "") + '>Mensalista</option><option value="Horista"' + (row.payBasis === "Horista" ? " selected" : "") + '>Horista</option></select></td>' +
+            '<td><input type="number" min="0" max="999999999" step="0.01" inputmode="decimal" placeholder="Informe" aria-label="Salário mensal de ' + escapeHtml(row.name || row.code || "empregado") + '" value="' + escapeHtml(row.salary || "") + '" data-pdf-salary="' + index + '"></td></tr>').join("") + '</tbody></table>'
+        : '<p class="calendar-empty">O relatório não apresentou linhas que pudessem ser associadas com segurança às colunas esperadas.</p>';
+      $("[data-action=apply-pdf-import]").disabled = pdfImportRows.length === 0;
+      $("#pdfPreview").hidden = false;
+      setImportMessage(pdfImportRows.length ? "Prévia pronta. Confirme os registros antes de adicionar à empresa." : "Não encontrei linhas reconhecíveis neste PDF.", pdfImportRows.length ? "success" : "error");
+    } catch (error) {
+      pdfImportRows = [];
+      $("#pdfPreview").hidden = true;
+      setImportMessage("Não foi possível ler o PDF: " + (error.message || "arquivo inválido ou sem texto selecionável."), "error");
+    }
+  }
+
+  function exportPdfPreview() {
+    const company = currentCompany();
+    if (!company || !pdfImportRows.length) return;
+    if (!window.XLSX) {
+      setImportMessage("A biblioteca de planilhas não foi carregada. Atualize a página e tente novamente.", "error");
+      return;
+    }
+    try {
+      const headers = ["Empresa", "CNPJ", "Matrícula", "Nome", "Data de admissão", "Cargo ou equipe", "Forma de pagamento", "Salário mensal (R$)", "Jornada semanal contratual (h)", "Dias trabalhados por semana", "Horas por dia", "Minutos por dia", "Escala atual", "Intervalo (min)", "Dias atuais", "Entrada atual", "Saída atual", "Intervalo atual (min)", "Início intervalo atual"];
+      const rows = pdfImportRows.map((row) => {
+        const span = shiftMinutes(row.start, row.end);
+        const breakMinutes = Number(workbookNumber(row.breakMinutes)) || 0;
+        const dailyMinutes = span == null ? "" : Math.max(0, span - breakMinutes);
+        return {
+          "Empresa": company.name, "CNPJ": company.cnpj || "", "Matrícula": row.code || "", "Nome": row.name || "",
+          "Data de admissão": row.admissionDate || "", "Cargo ou equipe": row.role || "", "Forma de pagamento": row.payBasis || "Mensalista",
+          "Salário mensal (R$)": row.salary || "", "Jornada semanal contratual (h)": "44", "Dias trabalhados por semana": String(row.days.length),
+          "Horas por dia": dailyMinutes === "" ? "" : String(Math.floor(dailyMinutes / 60)), "Minutos por dia": dailyMinutes === "" ? "" : String(dailyMinutes % 60),
+          "Escala atual": row.days.length === 5 ? "5x2" : row.days.length === 6 ? "6x1" : "Personalizada", "Intervalo (min)": row.breakMinutes || "",
+          "Dias atuais": row.days.map((day) => DAYS[day]).join(", "), "Entrada atual": row.start || "", "Saída atual": row.end || "",
+          "Intervalo atual (min)": row.breakMinutes || "", "Início intervalo atual": row.breakStart || ""
+        };
+      });
+      const workbook = window.XLSX.utils.book_new();
+      addWorkbookSheet(workbook, "Empregados", rows, headers);
+      window.XLSX.writeFile(workbook, "gcont-quadro-horario-preenchido.xlsx", { compression: true });
+      setImportMessage("Planilha preenchida gerada. Importe-a depois na empresa ativa para continuar.", "success");
+    } catch (error) {
+      setImportMessage("Não foi possível gerar a planilha: " + (error.message || "erro inesperado"), "error");
+    }
+  }
+
+  function applyPdfImport() {
+    const company = currentCompany();
+    if (!company || !pdfImportRows.length) return;
+    participants = readPeople();
+    const weeks = cycleCount() || 1;
+    const existingCodes = new Set(participants.map((person) => normalizedHeader(person.code)));
+    let added = 0;
+    pdfImportRows.forEach((row) => {
+      if (!row.code && !row.name) return;
+      let code = row.code;
+      if (!code || existingCodes.has(normalizedHeader(code))) {
+        const base = code || "P" + String(nextPerson).padStart(2, "0");
+        code = base + "-" + String(nextPerson).padStart(2, "0");
+      }
+      existingCodes.add(normalizedHeader(code));
+      const currentShifts = DAYS.map((_, day) => row.days.includes(day)
+        ? { start: row.start, end: row.end, breakMinutes: row.breakMinutes || "", breakStart: row.breakStart || "" }
+        : { start: "", end: "", breakMinutes: "", breakStart: "" });
+      const span = shiftMinutes(row.start, row.end);
+      const dailyMinutes = span == null ? 0 : Math.max(0, span - (Number(row.breakMinutes) || 0));
+      participants.push({
+        id: "person-" + nextPerson++, code, name: row.name, admissionDate: row.admissionDate, role: row.role, team: row.role,
+        salary: row.salary || "", payBasis: row.payBasis || "Mensalista", contractualWeeklyHours: "44", workDaysPerWeek: String(row.days.length),
+        hoursPerDay: String(Math.floor(dailyMinutes / 60)), minutesPerDay: String(dailyMinutes % 60), currentScale: row.days.length === 5 ? "5x2" : row.days.length === 6 ? "6x1" : "Personalizada",
+        breakMinutes: row.breakMinutes || "", sundayRotation: "Não", higherEducation: "Não", monthlyCompensation: "", averageOvertime: "", publicContract: "Não",
+        currentDays: row.days.slice(), currentWeekMinutes: DAYS.map((_, day) => row.days.includes(day) && span != null ? dailyMinutes : null), currentShifts,
+        currentStart: row.start, currentEnd: row.end, currentBreakMinutes: row.breakMinutes || "0", currentBreakStart: row.breakStart || "",
+        proposedWeeks: Array.from({ length: weeks }, () => []), proposedStart: "", proposedEnd: "", proposedBreakMinutes: "", proposedBreakStart: ""
+      });
+      added += 1;
+    });
+    if (!added) return setImportMessage("Nenhuma linha válida foi adicionada.", "error");
+    nextPerson = Math.max(nextPerson, participants.length + 1);
+    renderParticipants();
+    company.workspace = captureWorkspace();
+    markStale();
+    pdfImportRows = [];
+    $("#pdfPreview").hidden = true;
+    setImportMessage(added + " empregado(s) importado(s). Complete salários, forma de pagamento e confira os horários.", "success");
+    setMessage("participantMessage", added + " empregado(s) importado(s). Complete salários, forma de pagamento e confira os horários.", "success");
+    showTab("empregados");
+  }
+
   async function importWorkbookFile(file) {
+    setImportMessage("", "");
     try {
       if (!window.XLSX) throw new Error("A biblioteca de planilhas não foi carregada. Atualize a página e tente novamente.");
       const workbook = window.XLSX.read(await file.arrayBuffer(), { type: "array", cellDates: false });
@@ -1332,27 +1749,8 @@
           const company = matchCompany(row);
           if (!company) return;
           const weeks = Number(company.workspace.fields.cycleWeeks) || 1;
-          const proposedWeeks = workbookWeeks(workbookValue(row, ["Semanas propostas (JSON)", "Dias propostos por semana", "Dias propostos"]), weeks);
-          company.workspace.participants.push({
-            id: "imported-person-" + (company.workspace.participants.length + 1) + "-" + index,
-            name: workbookText(workbookValue(row, ["Nome", "Nome completo", "Empregado"])),
-            code: workbookText(workbookValue(row, ["Código", "Codigo temporário", "Matrícula", "Matricula"])),
-            admissionDate: workbookDate(workbookValue(row, ["Data de admissão", "Admissão", "Data de admissao"])),
-            role: workbookText(workbookValue(row, ["Cargo", "Função", "Funcao"])),
-            team: workbookText(workbookValue(row, ["Equipe / turno", "Equipe", "Turno", "Equipe/turno"])),
-            salary: workbookNumber(workbookValue(row, ["Salário base", "Salário", "Salario base", "Salario", "Valor hora"])),
-            payBasis: normalizedHeader(workbookValue(row, ["Forma de pagamento", "Forma pagamento"])) === "por hora" ? "Por hora" : "Mensal",
-            currentDays: workbookDays(workbookValue(row, ["Dias atuais", "Dias da escala atual", "Dias de trabalho atuais"])),
-            currentStart: workbookTime(workbookValue(row, ["Entrada atual"])),
-            currentEnd: workbookTime(workbookValue(row, ["Saída atual"])),
-            currentBreakMinutes: workbookNumber(workbookValue(row, ["Intervalo atual (min)", "Intervalo atual (minutos)"])),
-            currentBreakStart: workbookTime(workbookValue(row, ["Início intervalo atual", "Início do intervalo atual"])),
-            proposedWeeks,
-            proposedStart: workbookTime(workbookValue(row, ["Entrada proposta"])),
-            proposedEnd: workbookTime(workbookValue(row, ["Saída proposta"])),
-            proposedBreakMinutes: workbookNumber(workbookValue(row, ["Intervalo proposto (min)", "Intervalo proposto (minutos)"])),
-            proposedBreakStart: workbookTime(workbookValue(row, ["Início intervalo proposto", "Início do intervalo proposto"]))
-          });
+          company.workspace.participants.push(workbookEmployee(row,
+            "imported-person-" + (company.workspace.participants.length + 1) + "-" + index, weeks));
         });
         importedCompanies.forEach((company) => {
           company.workspace = sanitizeWorkspace(company.workspace);
@@ -1365,7 +1763,7 @@
         $("#companyForm").hidden = true;
         applyWorkspace(currentCompany().workspace);
         renderCompanies();
-        setMessage("documentMessage", "Sessão Excel importada: " + companies.length + " empresa(s). Confira os campos e gere novamente o diagnóstico.", "success");
+        setImportMessage("Sessão Excel importada: " + companies.length + " empresa(s). Confira os campos e gere novamente o diagnóstico.", "success");
         say("Sessão importada da planilha Excel.");
         return;
       }
@@ -1385,33 +1783,20 @@
         const name = workbookText(workbookValue(row, ["Nome", "Nome completo", "Empregado"]));
         const code = workbookText(workbookValue(row, ["Código", "Codigo", "Código temporário", "Matrícula", "Matricula"]));
         if (!name && !code) return;
-        const proposedWeeks = workbookWeeks(workbookValue(row, ["Semanas propostas (JSON)", "Dias propostos por semana", "Dias propostos"]), weeks);
-        participants.push({
-          id: "person-" + nextPerson++, code: code || "P" + String(nextPerson - 1).padStart(2, "0"), name,
-          admissionDate: workbookDate(workbookValue(row, ["Data de admissão", "Admissão", "Data de admissao"])),
-          role: workbookText(workbookValue(row, ["Cargo", "Função", "Funcao"])),
-          team: workbookText(workbookValue(row, ["Equipe / turno", "Equipe", "Turno", "Equipe/turno"])),
-          salary: workbookNumber(workbookValue(row, ["Salário base", "Salário", "Salario base", "Salario", "Valor hora"])),
-          payBasis: normalizedHeader(workbookValue(row, ["Forma de pagamento", "Forma pagamento"])) === "por hora" ? "Por hora" : "Mensal",
-          currentDays: workbookDays(workbookValue(row, ["Dias atuais", "Dias da escala atual", "Dias de trabalho atuais"])),
-          currentStart: workbookTime(workbookValue(row, ["Entrada atual"])), currentEnd: workbookTime(workbookValue(row, ["Saída atual"])),
-          currentBreakMinutes: workbookNumber(workbookValue(row, ["Intervalo atual (min)", "Intervalo atual (minutos)"])),
-          currentBreakStart: workbookTime(workbookValue(row, ["Início intervalo atual", "Início do intervalo atual"])),
-          proposedWeeks, proposedStart: workbookTime(workbookValue(row, ["Entrada proposta"])),
-          proposedEnd: workbookTime(workbookValue(row, ["Saída proposta"])),
-          proposedBreakMinutes: workbookNumber(workbookValue(row, ["Intervalo proposto (min)", "Intervalo proposto (minutos)" ])),
-          proposedBreakStart: workbookTime(workbookValue(row, ["Início intervalo proposto", "Início do intervalo proposto"]))
-        });
+        const imported = workbookEmployee(row, "person-" + nextPerson++, weeks);
+        imported.code = imported.code || code || "P" + String(nextPerson - 1).padStart(2, "0");
+        imported.name = imported.name || name;
+        participants.push(imported);
         importedCount += 1;
       });
       if (!importedCount) throw new Error("Não encontrei empregados com nome ou código preenchido.");
       renderParticipants();
       company.workspace = captureWorkspace();
       markStale();
-      setMessage("documentMessage", importedCount + " empregado(s) importado(s) para " + company.name + ". Confira os dados e gere o diagnóstico.", "success");
+      setImportMessage(importedCount + " empregado(s) importado(s) para " + company.name + ". Confira os dados e gere o diagnóstico.", "success");
       say(importedCount + " empregados importados para a empresa ativa.");
     } catch (error) {
-      setMessage("documentMessage", error.message || "Não foi possível importar a planilha.", "error");
+      setImportMessage(error.message || "Não foi possível importar a planilha.", "error");
     }
   }
 
@@ -1464,7 +1849,7 @@
         const proposalWeeks = (person.proposedWeeks || []).map((week, index) => "S" + (index + 1) + ": " + week.map((day) => DAYS[day]).join(", ")).join("\n") || "—";
         return [person.name || "—", person.code || "—", person.role || "—", person.team || "—", currentDays,
           (person.currentStart || "—") + "–" + (person.currentEnd || "—"), (person.proposedStart || fields.proposalStart || "—") + "–" + (person.proposedEnd || fields.proposalEnd || "—"),
-          proposalWeeks, person.salary ? formatCurrency(Number(person.salary)) + (person.payBasis === "Por hora" ? "/h" : "/mês") : "—"];
+          proposalWeeks, person.salary ? formatCurrency(Number(person.salary)) + (person.payBasis === "Horista" || person.payBasis === "Por hora" ? "/h" : "/mês") : "—"];
       });
       doc.autoTable({
         startY: 78,
@@ -1541,17 +1926,35 @@
       fields,
       operatingDays: Array.isArray(data.operatingDays) ? data.operatingDays.map(Number).filter((day) => Number.isInteger(day) && day >= 0 && day <= 6) : [],
       targets: [],
-      participants: participantsData.map((person, index) => ({
-        id: "person-" + (index + 1), code: String(person.code || ""), name: String(person.name || ""),
-        admissionDate: String(person.admissionDate || ""), role: String(person.role || ""), team: String(person.team || ""),
-        salary: String(person.salary || ""), payBasis: person.payBasis === "Por hora" ? "Por hora" : "Mensal",
-        currentDays: Array.isArray(person.currentDays) ? person.currentDays.map(Number).filter((day) => day >= 0 && day <= 6) : [],
-        currentStart: String(person.currentStart || ""), currentEnd: String(person.currentEnd || ""),
-        currentBreakMinutes: String(person.currentBreakMinutes || ""), currentBreakStart: String(person.currentBreakStart || ""),
-        proposedWeeks: Array.isArray(person.proposedWeeks) ? person.proposedWeeks.map((week) => Array.isArray(week) ? week.map(Number).filter((day) => day >= 0 && day <= 6) : []) : [],
-        proposedStart: String(person.proposedStart || ""), proposedEnd: String(person.proposedEnd || ""),
-        proposedBreakMinutes: String(person.proposedBreakMinutes || ""), proposedBreakStart: String(person.proposedBreakStart || "")
-      })),
+      participants: participantsData.map((person, index) => {
+        const currentDays = Array.isArray(person.currentDays) ? person.currentDays.map(Number).filter((day) => day >= 0 && day <= 6) : [];
+        const currentShifts = Array.isArray(person.currentShifts) && person.currentShifts.length
+          ? DAYS.map((_, day) => {
+            const shift = person.currentShifts[day] || {};
+            return { start: String(shift.start || ""), end: String(shift.end || ""), breakMinutes: String(shift.breakMinutes || ""), breakStart: String(shift.breakStart || "") };
+          })
+          : DAYS.map((_, day) => currentDays.includes(day) ? {
+            start: String(person.currentStart || ""), end: String(person.currentEnd || ""),
+            breakMinutes: String(person.currentBreakMinutes || ""), breakStart: String(person.currentBreakStart || "")
+          } : { start: "", end: "", breakMinutes: "", breakStart: "" });
+        return {
+          id: "person-" + (index + 1), code: String(person.code || ""), name: String(person.name || ""),
+          admissionDate: String(person.admissionDate || ""), role: String(person.role || ""), team: String(person.team || ""),
+          salary: String(person.salary || ""), payBasis: person.payBasis === "Por hora" || person.payBasis === "Horista" ? "Horista" : "Mensalista",
+          contractualWeeklyHours: String(person.contractualWeeklyHours || "44"), workDaysPerWeek: String(person.workDaysPerWeek || currentDays.length || "6"),
+          hoursPerDay: String(person.hoursPerDay || "7"), minutesPerDay: String(person.minutesPerDay || "20"),
+          currentScale: String(person.currentScale || "6x1"), breakMinutes: String(person.breakMinutes || ""),
+          sundayRotation: person.sundayRotation === "Sim" ? "Sim" : "Não", higherEducation: person.higherEducation === "Sim" ? "Sim" : "Não",
+          monthlyCompensation: String(person.monthlyCompensation || ""), averageOvertime: String(person.averageOvertime || ""),
+          publicContract: person.publicContract === "Sim" ? "Sim" : "Não", currentDays,
+          currentWeekMinutes: Array.isArray(person.currentWeekMinutes) ? DAYS.map((_, day) => person.currentWeekMinutes[day] == null ? null : Number(person.currentWeekMinutes[day])) : DAYS.map(() => null),
+          currentShifts, currentStart: String(person.currentStart || ""), currentEnd: String(person.currentEnd || ""),
+          currentBreakMinutes: String(person.currentBreakMinutes || "0"), currentBreakStart: String(person.currentBreakStart || ""),
+          proposedWeeks: Array.isArray(person.proposedWeeks) ? person.proposedWeeks.map((week) => Array.isArray(week) ? week.map(Number).filter((day) => day >= 0 && day <= 6) : []) : [],
+          proposedStart: String(person.proposedStart || ""), proposedEnd: String(person.proposedEnd || ""),
+          proposedBreakMinutes: String(person.proposedBreakMinutes || ""), proposedBreakStart: String(person.proposedBreakStart || "")
+        };
+      }),
       nextPerson: Math.max(1, Number(data.nextPerson) || participantsData.length + 1)
     };
   }
@@ -1585,43 +1988,31 @@
     }
   }
 
-  function updateFlowNav(section) {
-    const current = section || window.location.hash || "#inicio";
-    $$(".flow-nav a").forEach((link) => {
-      if (link.getAttribute("href") === current) link.setAttribute("aria-current", "step");
-      else link.removeAttribute("aria-current");
+  function showTab(tab) {
+    const validTabs = ["inicio", "empresas", "empregados", "diagnostico", "calculos", "escala", "dimensionamento", "checklist", "documentos"];
+    activeTab = validTabs.includes(tab) ? tab : "inicio";
+    const hasCompany = Boolean(currentCompany());
+    $$("[role=tab][data-tab]").forEach((button) => {
+      const selected = button.dataset.tab === activeTab;
+      button.setAttribute("aria-selected", selected ? "true" : "false");
+      button.tabIndex = selected ? 0 : -1;
     });
+    $$("[data-screen-panel]").forEach((panel) => {
+      const tabs = panel.dataset.screenPanel.split(/\s+/);
+      panel.hidden = !tabs.includes(activeTab) || (panel.hasAttribute("data-company-only") && !hasCompany);
+    });
+    const needsCompany = !hasCompany && !["inicio", "empresas"].includes(activeTab);
+    $("#companyGate").hidden = !needsCompany;
+    window.scrollTo({ top: 0, behavior: "instant" });
   }
-
-  function syncFlowNavToScroll() {
-    const marker = window.scrollY + 150;
-    let current = "#inicio";
-    $$(".flow-nav a").forEach((link) => {
-      const target = $(link.getAttribute("href"));
-      if (target && target.getBoundingClientRect().top + window.scrollY <= marker) {
-        current = link.getAttribute("href");
-      }
-    });
-    updateFlowNav(current);
-  }
-
-  let flowNavFramePending = false;
-  window.addEventListener("scroll", () => {
-    if (flowNavFramePending) return;
-    flowNavFramePending = true;
-    window.requestAnimationFrame(() => {
-      syncFlowNavToScroll();
-      flowNavFramePending = false;
-    });
-  }, { passive: true });
-  window.addEventListener("resize", syncFlowNavToScroll);
 
   document.addEventListener("click", (event) => {
-    const quickLink = event.target.closest(".hero-steps a");
-    if (quickLink && !currentCompany()) {
+    const tabButton = event.target.closest("[role=tab][data-tab]");
+    if (tabButton) { showTab(tabButton.dataset.tab); return; }
+    const openTab = event.target.closest("[data-open-tab]");
+    if (openTab) {
       event.preventDefault();
-      openCompanyForm();
-      $("#empresas").scrollIntoView({ behavior: "smooth", block: "start" });
+      showTab(openTab.dataset.openTab);
       return;
     }
     const control = event.target.closest("[data-action]");
@@ -1629,8 +2020,8 @@
     if (control.dataset.action === "clear") { clearSimulation(true); return; }
     if (control.dataset.action === "start-5x2") {
       if (!currentCompany()) {
+        showTab("empresas");
         openCompanyForm();
-        $("#empresas").scrollIntoView({ behavior: "smooth", block: "start" });
         return;
       }
       $("#cycleWeeks").value = "1";
@@ -1638,11 +2029,12 @@
       $("#participantOffset").value = "0";
       $("#weeklyRotation").value = "0";
       resizeCycle();
-      window.location.hash = "operacao";
+      showTab("escala");
       say("Modelo 5x2 selecionado. Informe a operação e a escala atual, adicione códigos e aplique o modelo à grade.");
       return;
     }
-    if (control.dataset.action === "new-company") { openCompanyForm(); $("#companyForm").scrollIntoView({ behavior: "smooth", block: "center" }); return; }
+    if (control.dataset.action === "go-companies") { showTab("empresas"); return; }
+    if (control.dataset.action === "new-company") { openCompanyForm(); return; }
     if (control.dataset.action === "save-company") { saveCompany(); return; }
     if (control.dataset.action === "cancel-company") {
       editingCompanyId = "";
@@ -1656,6 +2048,10 @@
     if (control.dataset.action === "export-csv") { exportCsv(); return; }
     if (control.dataset.action === "export-xlsx") { exportXlsx(); return; }
     if (control.dataset.action === "import-xlsx") { $("#workbookFile").click(); return; }
+    if (control.dataset.action === "import-pdf") { $("#schedulePdfFile").click(); return; }
+    if (control.dataset.action === "apply-pdf-import") { applyPdfImport(); return; }
+    if (control.dataset.action === "export-pdf-preview") { exportPdfPreview(); return; }
+    if (control.dataset.action === "cancel-pdf-import") { pdfImportRows = []; $("#pdfPreview").hidden = true; return; }
     if (control.dataset.action === "export-pdf") { exportPdf(); return; }
     if (control.dataset.action === "export-json") { exportJson(); return; }
     if (control.dataset.action === "import-json") { $("#restoreFile").click(); return; }
@@ -1674,6 +2070,11 @@
 
   document.addEventListener("change", (event) => {
     const target = event.target;
+    if (target.matches("[data-pdf-payment]")) {
+      const row = pdfImportRows[Number(target.dataset.pdfPayment)];
+      if (row) row.payBasis = target.value === "Horista" ? "Horista" : "Mensalista";
+      return;
+    }
     if (target.id === "activeCompany") { setActiveCompany(target.value); return; }
     if (target.id === "restoreFile" && target.files && target.files[0]) {
       importJsonFile(target.files[0]);
@@ -1685,7 +2086,26 @@
       target.value = "";
       return;
     }
+    if (target.id === "schedulePdfFile" && target.files && target.files[0]) {
+      importSchedulePdf(target.files[0]);
+      target.value = "";
+      return;
+    }
     if (target.id === "cycleWeeks") { resizeCycle(); return; }
+    if (target.matches('[data-field="currentScale"]')) {
+      const card = target.closest(".participant-card");
+      const days = $('[data-field="workDaysPerWeek"]', card);
+      const hours = $('[data-field="hoursPerDay"]', card);
+      const minutes = $('[data-field="minutesPerDay"]', card);
+      if (target.value === "5x2") { days.value = "5"; hours.value = "7"; minutes.value = "20"; }
+      if (target.value === "6x1") { days.value = "6"; hours.value = "7"; minutes.value = "20"; }
+      if (target.value === "12x36") { days.value = "4"; hours.value = "12"; minutes.value = "0"; }
+      updateWeekConference(card);
+      participants = readPeople();
+      renderCalendar();
+      markStale();
+      return;
+    }
     if (target.matches("[data-current-day], [data-proposed-week], [data-operating-day], #scaleTemplate")) {
       participants = readPeople();
       renderCalendar();
@@ -1695,9 +2115,18 @@
 
   document.addEventListener("input", (event) => {
     const target = event.target;
+    if (target.matches("[data-pdf-salary]")) {
+      const row = pdfImportRows[Number(target.dataset.pdfSalary)];
+      if (row) row.salary = target.value;
+      return;
+    }
     if (target.id === "companyCnpj") { target.value = formatCnpj(target.value); return; }
     if (!target.matches("input, select") || !target.closest("#simulador")) return;
     if (target.closest(".participant-card")) {
+      participants = readPeople();
+      renderCalendar();
+      updateWeekConference(target.closest(".participant-card"));
+    } else if (target.closest(".current-schedule-row") || target.closest("#proposalEditor")) {
       participants = readPeople();
       renderCalendar();
     }
@@ -1706,13 +2135,9 @@
 
   window.addEventListener("pagehide", resetSession);
   window.addEventListener("pageshow", (event) => { if (event.persisted) resetSession(); });
-  window.addEventListener("hashchange", () => {
-    updateFlowNav();
-    syncFlowNavToScroll();
-  });
   initializeBrandImages();
   fillCompanyForm(null);
   renderParticipants();
   renderCompanies();
-  syncFlowNavToScroll();
+  showTab("inicio");
 })(); 

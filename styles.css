@@ -1,4 +1,20 @@
 @charset "UTF-8";
+@font-face {
+  font-family: "Public Sans";
+  src: url("assets/fonts/public-sans-latin.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  unicode-range: U+0000-00FF;
+}
+@font-face {
+  font-family: "Space Grotesk";
+  src: url("assets/fonts/space-grotesk-latin.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 500 700;
+  font-display: swap;
+  unicode-range: U+0000-00FF;
+}
 :root {
   color-scheme: light;
   --ink: #111;
@@ -22,7 +38,7 @@
 html { scroll-behavior: smooth; scroll-padding-top: 20px; }
 body {
   margin: 0; background: var(--paper); color: var(--ink);
-  font: 15px/1.6 "Segoe UI Variable", "Segoe UI", Inter, system-ui, -apple-system, sans-serif;
+  font: 15px/1.6 "Public Sans", system-ui, -apple-system, sans-serif;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
@@ -52,6 +68,7 @@ main { padding-bottom: 32px; }
 .eyebrow { display: flex; align-items: center; gap: 9px; margin: 0 0 10px; color: var(--muted); font-size: 10px; font-weight: 800; letter-spacing: .13em; text-transform: uppercase; }
 .eyebrow-line { width: 22px; height: 3px; background: var(--yellow); border-radius: 2px; }
 h1, h2, h3, h4, p { margin-top: 0; }
+h1, h2, h3, h4, h5, h6 { font-family: "Space Grotesk", system-ui, sans-serif; }
 h1 { margin-bottom: 14px; font-size: clamp(36px, 5vw, 58px); line-height: 1.03; letter-spacing: -.045em; font-weight: 900; }
 h1 span { background: linear-gradient(transparent 62%, var(--yellow) 62%); padding-bottom: 2px; }
 .hero-lead { max-width: 620px; margin: 0; color: #454541; font-size: 16.5px; line-height: 1.6; }
@@ -449,9 +466,26 @@ main { padding: 22px 0 48px; }
 .privacy-inline { margin-bottom: 16px; padding: 12px 14px; border: 1px solid #e8e6dc; border-radius: 10px; background: #f8f8f4; font-size: 10px; }
 .empty-state { min-height: 88px; padding: 20px; border: 1px dashed #d3cfb6; border-radius: 14px; background: #fffdf3; }
 .empty-state-icon { flex: 0 0 38px; width: 38px; height: 38px; background: var(--yellow); font-size: 23px; }
+.empty-state .empty-state-icon { display: grid; place-items: center; line-height: 1; text-align: center; }
 .empty-state strong { font-size: 12px; }
 .empty-state span { color: #66665f; font-size: 10px; }
 .participant-list { gap: 15px; }
+.employee-tools { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 14px; }
+.employee-tools .button { min-height: 38px; font-size: 10px; }
+.employee-import-note { margin: 0 0 10px; color: var(--muted); font-size: 10px; line-height: 1.45; }
+.employee-roster { margin: 14px 0 12px; }
+.employee-roster .table-scroll { overflow: auto; border: 1px solid #dfd8c8; border-radius: 10px; background: #fff; }
+.employee-roster-table { width: 100%; min-width: 800px; border-collapse: collapse; font-size: 12px; line-height: 1.4; }
+.employee-roster-table th, .employee-roster-table td { padding: 8px 9px; border-bottom: 1px solid #e8e3d9; text-align: left; white-space: nowrap; }
+.employee-roster-table thead th { background: #f7f5ee; color: #37352f; font-size: 10px; font-weight: 600; }
+.employee-roster-table tbody tr:last-child td { border-bottom: 0; }
+.employee-roster-table .employee-payment { min-width: 185px; }
+.employee-actions { display: flex; justify-content: flex-end; gap: 5px; }
+.employee-actions button { min-height: 31px; padding: 5px 9px; border: 1px solid #d6cfbf; border-radius: 7px; background: #fff; color: var(--ink); font: inherit; font-size: 10px; cursor: pointer; }
+.employee-actions button:hover { background: #f6f2e8; }
+.employee-actions .employee-delete { border-color: #dfaaa0; color: #a33126; }
+.person-form-actions { display: flex; gap: 8px; margin: 16px 14px 18px; }
+.participant-card .participant-head { background: #faf8f1; }
 .participant-card { border: 1px solid #e0e0d9; border-radius: 15px; box-shadow: 0 4px 16px rgba(17,17,15,.04); }
 .participant-head { padding: 13px 17px; background: #f6f6f1; }
 .participant-index { display: inline-grid; place-items: center; min-width: 34px; min-height: 27px; margin-right: 9px; padding: 3px 7px; border-radius: 8px; background: var(--yellow); font-size: 11px; }
@@ -755,6 +789,10 @@ main { padding: 22px 0 48px; }
   .flow-nav button { min-height: 42px; padding: 10px 12px 8px; font-size: 10px; }
   .company-tools { align-items: stretch; flex-direction: column; }
   .company-tools .button { justify-content: center; }
+  .employee-tools { align-items: stretch; flex-direction: column; }
+  .employee-tools .button { justify-content: center; }
+  .employee-roster .table-scroll { margin-inline: -3px; }
+  .employee-actions { justify-content: flex-start; }
   .company-gate-body { align-items: flex-start; }
   .pdf-preview { padding: 13px; }
   .pdf-preview-heading { align-items: flex-start; flex-direction: column; }

@@ -10,6 +10,8 @@
   let editingCompanyId = "";
   let pendingCompanyRemovalId = "";
   let participants = [];
+  let editingPersonId = "";
+  let editingPersonOriginal = null;
   let nextPerson = 1;
   let resultExists = false;
   let activeTab = "inicio";
@@ -68,6 +70,7 @@
 
   function setImportMessage(message, kind) {
     setMessage("companyImportMessage", message, kind);
+    setMessage("employeeImportMessage", message, kind);
     setMessage("documentMessage", message, kind);
   }
 
@@ -135,6 +138,8 @@
   }
 
   function applyWorkspace(workspace) {
+    editingPersonId = "";
+    editingPersonOriginal = null;
     const data = workspace || emptyWorkspace();
     const fields = data.fields || {};
     Object.keys(fields).forEach((id) => { if ($("#" + id)) $("#" + id).value = fields[id]; });
@@ -299,7 +304,8 @@
   }
 
   function readPeople() {
-    return $$(".participant-card").map((card) => {
+    const cards = $$(".participant-card");
+    const editedPeople = cards.map((card) => {
       const value = (name) => {
         const input = $('[data-field="' + name + '"]', card);
         return input ? input.value : "";
@@ -368,6 +374,41 @@
         proposedBreakStart: value("proposedBreakStart")
       };
     });
+    const editedById = new Map(editedPeople.map((person) => [person.id, person]));
+    return participants.map((original) => {
+      const person = editedById.get(original.id) || copyPerson(original);
+      const shiftRows = $$(".current-schedule-row").filter((row) => row.dataset.personId === person.id);
+      if (shiftRows.length) {
+        person.currentShifts = DAYS.map((_, day) => {
+          const row = shiftRows.find((item) => Number(item.dataset.day) === day);
+          const read = (field) => {
+            const input = row && $('[data-shift-field="' + field + '"]', row);
+            return input ? input.value : "";
+          };
+          return { start: read("start"), end: read("end"), breakMinutes: read("breakMinutes"), breakStart: read("breakStart") };
+        });
+        const explicitWeek = person.currentWeekMinutes || [];
+        const scheduledDays = explicitWeek.some((minutes) => minutes != null)
+          ? explicitWeek.map((minutes, day) => Number(minutes) > 0 ? day : -1).filter((day) => day >= 0)
+          : person.currentShifts.map((shift, day) => shift.start && shift.end ? day : -1).filter((day) => day >= 0);
+        person.currentDays = scheduledDays.length ? scheduledDays : explicitWeek.some((minutes) => minutes != null) ? []
+          : person.currentScale === "12x36" ? [0, 2, 4, 6]
+            : Array.from({ length: person.currentScale === "5x2" ? 5 : Number(person.workDaysPerWeek) || 6 }, (_, day) => day);
+        const firstShift = person.currentShifts.find((shift) => shift.start && shift.end) || {};
+        person.currentStart = firstShift.start || "";
+        person.currentEnd = firstShift.end || "";
+        person.currentBreakMinutes = firstShift.breakMinutes || person.breakMinutes || "0";
+        person.currentBreakStart = firstShift.breakStart || "";
+      }
+      const proposalInputs = $$("#proposalEditor [data-proposed-week]").filter((input) => input.dataset.personId === person.id);
+      if (proposalInputs.length) {
+        const weeks = cycleCount() || 1;
+        person.proposedWeeks = Array.from({ length: weeks }, (_, week) => proposalInputs
+          .filter((input) => Number(input.dataset.proposedWeek) === week && input.checked)
+          .map((input) => Number(input.dataset.proposedDay)));
+      }
+      return person;
+    });
   }
 
   function dayPicker(kind, week, selectedDays) {
@@ -429,8 +470,8 @@
       (contractTotal && defaultTotal !== contractTotal ? " · jornada contratual: " + formatNumber(contractTotal / 60) + "h" : "");
     return '<article class="participant-card" data-person-id="' + escapeHtml(person.id) + '">' +
       '<header class="participant-head"><div><span class="participant-index">' +
-      escapeHtml(person.code) + '</span><span class="participant-subtitle">' + escapeHtml(person.name || "Empregado sem nome") + '</span></div>' +
-      '<button type="button" class="remove-person" data-action="remove-person" data-id="' + escapeHtml(person.id) + '">Remover</button></header>' +
+      escapeHtml(person.code) + '</span><span class="participant-subtitle">' + escapeHtml(editingPersonOriginal ? "Editar empregado" : "Novo empregado") +
+      (person.name ? " · " + escapeHtml(person.name) : "") + '</span></div></header>' +
       '<div class="person-form-body"><div class="person-meta-grid employee-grid">' +
       textField("Matrícula", "code", person.code, "text", 'maxlength="20" spellcheck="false" required', "") +
       textField("Nome", "name", person.name, "text", 'maxlength="120" required', "") +
@@ -451,7 +492,9 @@
       fieldSelect("Contrato com o poder público", "publicContract", person.publicContract || "Não", ["Não", "Sim"]) +
       '</div><div class="week-hours-section"><div class="week-hours-heading"><div><strong>Semana atual (horas por dia)</strong><span>Opcional; 0 ou em branco = folga</span></div><span class="week-hours-hint">Informe a jornada observada em cada dia.</span></div>' +
       '<div class="week-hours-grid">' + weekGrid + '</div><p class="week-conference" data-week-conference>' + escapeHtml(conference) + '</p></div>' +
-      '<input type="hidden" data-field="admissionDate" value="' + escapeHtml(person.admissionDate || "") + '"></div></article>';
+      '<input type="hidden" data-field="admissionDate" value="' + escapeHtml(person.admissionDate || "") + '"></div>' +
+      '<div class="person-form-actions"><button type="button" class="button button-yellow" data-action="save-person">Salvar</button>' +
+      '<button type="button" class="button button-outline-dark" data-action="cancel-person">Cancelar</button></div></article>';
   }
 
   function renderCurrentSchedule() {
@@ -523,11 +566,66 @@
       actual + " por semana" + (contract && total !== contract * 60 ? " · jornada contratual: " + formatNumber(contract) + "h" : "");
   }
 
+  function durationLabel(minutes) {
+    const total = Math.max(0, Math.round(minutes));
+    return Math.floor(total / 60) + "h" + String(total % 60).padStart(2, "0");
+  }
+
+  function employeeWeeklySummary(person) {
+    const weekly = person.currentWeekMinutes || [];
+    let total = 0;
+    let days = 0;
+    if (weekly.some((minutes) => minutes != null)) {
+      total = weekly.reduce((sum, minutes) => sum + (Number(minutes) || 0), 0);
+      days = weekly.filter((minutes) => Number(minutes) > 0).length;
+    } else {
+      const shifts = (person.currentShifts || []).map((shift) => {
+        const span = shift && shift.start && shift.end ? shiftMinutes(shift.start, shift.end) : null;
+        return span == null ? null : Math.max(0, span - (Number(shift.breakMinutes) || 0));
+      });
+      const worked = shifts.filter((minutes) => minutes != null);
+      if (worked.length) {
+        total = worked.reduce((sum, minutes) => sum + minutes, 0);
+        days = worked.length;
+      } else {
+        days = Number(person.workDaysPerWeek) || 6;
+        total = days * (Number(person.hoursPerDay || 7) * 60 + Number(person.minutesPerDay || 20));
+      }
+    }
+    if (!days) return durationLabel(total) + " · 0d";
+    return durationLabel(total) + " · " + days + "d × " + durationLabel(total / days);
+  }
+
+  function employeePaymentSummary(person) {
+    const salary = number(person.salary);
+    const label = salary == null ? "salário não informado" : new Intl.NumberFormat("pt-BR", {
+      style: "currency", currency: "BRL", minimumFractionDigits: 2
+    }).format(salary);
+    return (person.payBasis || "Mensalista") + " · " + label;
+  }
+
+  function renderEmployeeRoster() {
+    const roster = $("#employeeRoster");
+    if (!roster) return;
+    if (!participants.length) {
+      roster.innerHTML = '<div class="empty-state"><span class="empty-state-icon" aria-hidden="true">+</span><div><strong>Nenhum empregado cadastrado</strong><span>Adicione um empregado ou importe uma planilha para começar.</span></div></div>';
+      return;
+    }
+    const rows = participants.map((person) => '<tr><td>' + escapeHtml(person.code || "—") + '</td><td>' + escapeHtml(person.name || "—") +
+      '</td><td>' + escapeHtml(person.role || person.team || "—") + '</td><td class="employee-payment">' + escapeHtml(employeePaymentSummary(person)) +
+      '</td><td>' + escapeHtml(employeeWeeklySummary(person)) + '</td><td>' + escapeHtml(person.currentScale || "6x1") +
+      '</td><td><div class="employee-actions"><button type="button" data-action="edit-person" data-id="' + escapeHtml(person.id) +
+      '" aria-label="Editar ' + escapeHtml(person.name || person.code || "empregado") + '">Editar</button><button type="button" data-action="duplicate-person" data-id="' +
+      escapeHtml(person.id) + '" aria-label="Duplicar ' + escapeHtml(person.name || person.code || "empregado") + '">Duplicar</button><button type="button" class="employee-delete" data-action="remove-person" data-id="' +
+      escapeHtml(person.id) + '" aria-label="Excluir ' + escapeHtml(person.name || person.code || "empregado") + '">Excluir</button></div></td></tr>').join("");
+    roster.innerHTML = '<div class="table-scroll"><table class="employee-roster-table" aria-label="Empregados cadastrados"><thead><tr><th>Matr.</th><th>Nome</th><th>Cargo</th><th>Pagamento</th><th>Jornada</th><th>Escala</th><th>Ações</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
+  }
+
   function renderParticipants() {
     const list = $("#participantsList");
-    list.innerHTML = participants.length
-      ? participants.map(renderPerson).join("")
-      : '<div class="empty-state"><span class="empty-state-icon" aria-hidden="true">+</span><div><strong>Nenhum empregado cadastrado</strong><span>Adicione uma ficha por empregado para comparar horários e cobertura.</span></div></div>';
+    renderEmployeeRoster();
+    const editing = participants.find((person) => person.id === editingPersonId);
+    list.innerHTML = editing ? renderPerson(editing) : "";
     renderCurrentSchedule();
     renderProposalEditor();
     renderCalendar();
@@ -571,11 +669,42 @@
       " · T = trabalho, F = folga. Edite a grade nos cartões acima.</p>";
   }
 
+  function nextPersonIdentity() {
+    let index;
+    let code;
+    do {
+      index = nextPerson++;
+      code = "P" + String(index).padStart(2, "0");
+    } while (participants.some((person) => normalizedHeader(person.code) === normalizedHeader(code)));
+    return { id: "person-" + index, code };
+  }
+
+  function copyPerson(person) {
+    return {
+      ...person,
+      currentDays: (person.currentDays || []).slice(),
+      currentWeekMinutes: (person.currentWeekMinutes || []).slice(),
+      currentShifts: (person.currentShifts || []).map((shift) => ({ ...shift })),
+      proposedWeeks: (person.proposedWeeks || []).map((week) => week.slice())
+    };
+  }
+
+  function openPersonEditor(personId) {
+    participants = readPeople();
+    const person = participants.find((item) => item.id === personId);
+    if (!person) return;
+    editingPersonId = person.id;
+    editingPersonOriginal = copyPerson(person);
+    renderParticipants();
+    const nameField = $('#participantsList [data-field="name"]');
+    if (nameField) nameField.focus();
+  }
+
   function addPerson() {
     participants = readPeople();
-    const code = "P" + String(nextPerson).padStart(2, "0");
+    const identity = nextPersonIdentity();
     participants.push({
-      id: "person-" + nextPerson, code, name: "", admissionDate: "", role: "", team: "", salary: "", payBasis: "Mensalista",
+      id: identity.id, code: identity.code, name: "", admissionDate: "", role: "", team: "", salary: "", payBasis: "Mensalista",
       contractualWeeklyHours: "44", workDaysPerWeek: "6", hoursPerDay: "7", minutesPerDay: "20", currentScale: "6x1",
       breakMinutes: "", sundayRotation: "Não", higherEducation: "Não", monthlyCompensation: "", averageOvertime: "", publicContract: "Não",
       currentDays: [], currentWeekMinutes: DAYS.map(() => null),
@@ -584,9 +713,71 @@
       proposedWeeks: Array.from({ length: cycleCount() || 1 }, () => []),
       proposedStart: "", proposedEnd: "", proposedBreakMinutes: "", proposedBreakStart: ""
     });
-    nextPerson += 1;
+    editingPersonId = identity.id;
+    editingPersonOriginal = null;
     renderParticipants();
     setMessage("participantMessage", "Ficha criada. Informe o cadastro do empregado e preencha as jornadas.", "success");
+    markStale();
+  }
+
+  function duplicatePerson(personId) {
+    participants = readPeople();
+    const source = participants.find((person) => person.id === personId);
+    if (!source) return;
+    const identity = nextPersonIdentity();
+    const copy = copyPerson(source);
+    copy.id = identity.id;
+    copy.code = identity.code;
+    participants.push(copy);
+    editingPersonId = copy.id;
+    editingPersonOriginal = null;
+    renderParticipants();
+    setMessage("participantMessage", "Empregado duplicado. Revise os dados antes de salvar.", "success");
+    markStale();
+  }
+
+  function savePerson() {
+    participants = readPeople();
+    const person = participants.find((item) => item.id === editingPersonId);
+    if (!person) return;
+    if (!person.name) {
+      setMessage("participantMessage", "Informe o nome do empregado antes de salvar.", "error");
+      const nameField = $('#participantsList [data-field="name"]');
+      if (nameField) nameField.focus();
+      return;
+    }
+    if (!person.code) person.code = nextPersonIdentity().code;
+    const duplicate = participants.some((item) => item.id !== person.id && normalizedHeader(item.code) === normalizedHeader(person.code));
+    if (duplicate) {
+      setMessage("participantMessage", "Já existe outro empregado com essa matrícula. Informe uma matrícula diferente.", "error");
+      const codeField = $('#participantsList [data-field="code"]');
+      if (codeField) codeField.focus();
+      return;
+    }
+    editingPersonId = "";
+    editingPersonOriginal = null;
+    renderParticipants();
+    const company = currentCompany();
+    if (company) company.workspace = captureWorkspace();
+    setMessage("participantMessage", "Empregado salvo.", "success");
+    markStale();
+  }
+
+  function cancelPersonEdit() {
+    if (!editingPersonId) return;
+    const editedId = editingPersonId;
+    if (editingPersonOriginal) {
+      const original = copyPerson(editingPersonOriginal);
+      participants = participants.map((person) => person.id === editedId ? original : person);
+    } else {
+      participants = participants.filter((person) => person.id !== editedId);
+    }
+    editingPersonId = "";
+    editingPersonOriginal = null;
+    renderParticipants();
+    const company = currentCompany();
+    if (company) company.workspace = captureWorkspace();
+    setMessage("participantMessage", "Edição cancelada.", "");
     markStale();
   }
 
@@ -1168,6 +1359,8 @@
 
   function clearSimulation(showStatus) {
     participants = [];
+    editingPersonId = "";
+    editingPersonOriginal = null;
     nextPerson = 1;
     resultExists = false;
     const workspace = $("#simulador");
@@ -1196,6 +1389,8 @@
     activeCompanyId = "";
     editingCompanyId = "";
     pendingCompanyRemovalId = "";
+    editingPersonId = "";
+    editingPersonOriginal = null;
     clearSimulation(false);
     fillCompanyForm(null);
     $("#companyForm").hidden = true;
@@ -1259,6 +1454,23 @@
     const sheet = window.XLSX.utils.json_to_sheet(rows, { header: headers });
     sheet["!cols"] = headers.map((header) => ({ wch: Math.max(14, Math.min(34, header.length + 4)) }));
     window.XLSX.utils.book_append_sheet(book, sheet, name);
+  }
+
+  function downloadEmployeeTemplate() {
+    if (!window.XLSX) {
+      setMessage("employeeImportMessage", "A biblioteca de planilhas não foi carregada. Atualize a página e tente novamente.", "error");
+      return;
+    }
+    const headers = ["Nome", "Matrícula", "Cargo ou equipe", "Forma de pagamento", "Salário mensal (R$)",
+      "Jornada semanal contratual (h)", "Dias trabalhados por semana", "Horas por dia", "Minutos por dia", "Escala atual",
+      "Intervalo (min)", "Revezamento quinzenal de domingo", "Diploma de nível superior", "Remuneração mensal total (R$)",
+      "Média mensal de HE e outras variáveis (R$)", "Contrato com o poder público"].concat(DAYS.flatMap((day) => [day + " (h)", day + " (min)"]));
+    const sheet = window.XLSX.utils.aoa_to_sheet([headers, Array(headers.length).fill("")]);
+    sheet["!cols"] = headers.map((header) => ({ wch: Math.max(14, Math.min(30, header.length + 4)) }));
+    const workbook = window.XLSX.utils.book_new();
+    window.XLSX.utils.book_append_sheet(workbook, sheet, "Empregados");
+    window.XLSX.writeFile(workbook, "gcont-modelo-empregados.xlsx", { compression: true });
+    setMessage("employeeImportMessage", "Modelo gerado. Preencha o nome; os demais dados podem ser completados depois na ficha do empregado.", "success");
   }
 
   function exportXlsx() {
@@ -1428,9 +1640,14 @@
     const currentScale = ["5x2", "6x1", "12x36", "Personalizada"].includes(currentScaleText) ? currentScaleText : "6x1";
     const rawMinutes = workbookArray(workbookValue(row, ["Semana atual (minutos JSON)"]));
     const currentWeekMinutes = DAYS.map((_, day) => {
-      if (rawMinutes[day] == null || rawMinutes[day] === "") return null;
-      const value = Number(rawMinutes[day]);
-      return Number.isFinite(value) && value >= 0 ? value : null;
+      if (rawMinutes[day] != null && rawMinutes[day] !== "") {
+        const value = Number(rawMinutes[day]);
+        return Number.isFinite(value) && value >= 0 ? value : null;
+      }
+      const hours = workbookNumber(workbookValue(row, [DAYS[day] + " (h)", DAYS[day] + " h", DAYS[day] + " horas"]));
+      const minutes = workbookNumber(workbookValue(row, [DAYS[day] + " (min)", DAYS[day] + " min", DAYS[day] + " minutos"]));
+      if (hours === "" && minutes === "") return null;
+      return Math.max(0, Number(hours || 0) * 60 + Number(minutes || 0));
     });
     const oldDays = workbookDays(workbookValue(row, ["Dias atuais", "Dias da escala atual", "Dias de trabalho atuais"]));
     const rawShifts = workbookArray(workbookValue(row, ["Horários atuais por dia (JSON)"]));
@@ -1453,7 +1670,9 @@
       currentDays = currentWeekMinutes.map((minutes, day) => minutes > 0 ? day : -1).filter((day) => day >= 0);
     }
     if (!currentDays.length) currentDays = currentShifts.map((shift, day) => shift.start && shift.end ? day : -1).filter((day) => day >= 0);
-    const weekCount = Number(workbookNumber(workbookValue(row, ["Dias trabalhados por semana"]))) || (currentScale === "5x2" ? 5 : currentScale === "12x36" ? 4 : 6);
+    const explicitWeek = currentWeekMinutes.some((minutes) => minutes != null);
+    const explicitDays = currentWeekMinutes.filter((minutes) => Number(minutes) > 0).length;
+    const weekCount = Number(workbookNumber(workbookValue(row, ["Dias trabalhados por semana"]))) || (explicitWeek ? explicitDays : currentScale === "5x2" ? 5 : currentScale === "12x36" ? 4 : 6);
     if (!currentDays.length) currentDays = currentScale === "12x36" ? [0, 2, 4, 6]
       : Array.from({ length: currentScale === "5x2" ? 5 : weekCount }, (_, day) => day);
     const payBasis = normalizedHeader(workbookValue(row, ["Forma de pagamento", "Forma pagamento"]));
@@ -1597,6 +1816,7 @@
         : '<p class="calendar-empty">O relatório não apresentou linhas que pudessem ser associadas com segurança às colunas esperadas.</p>';
       $("[data-action=apply-pdf-import]").disabled = pdfImportRows.length === 0;
       $("#pdfPreview").hidden = false;
+      showTab("empregados");
       setImportMessage(pdfImportRows.length ? "Prévia pronta. Confirme os registros antes de adicionar à empresa." : "Não encontrei linhas reconhecíveis neste PDF.", pdfImportRows.length ? "success" : "error");
     } catch (error) {
       pdfImportRows = [];
@@ -2048,7 +2268,17 @@
     if (control.dataset.action === "export-csv") { exportCsv(); return; }
     if (control.dataset.action === "export-xlsx") { exportXlsx(); return; }
     if (control.dataset.action === "import-xlsx") { $("#workbookFile").click(); return; }
-    if (control.dataset.action === "import-pdf") { $("#schedulePdfFile").click(); return; }
+    if (control.dataset.action === "import-pdf") {
+      if (!currentCompany()) {
+        showTab("empresas");
+        setImportMessage("Cadastre e selecione uma empresa antes de importar um quadro de horário.", "error");
+        return;
+      }
+      showTab("empregados");
+      $("#schedulePdfFile").click();
+      return;
+    }
+    if (control.dataset.action === "download-employee-template") { downloadEmployeeTemplate(); return; }
     if (control.dataset.action === "apply-pdf-import") { applyPdfImport(); return; }
     if (control.dataset.action === "export-pdf-preview") { exportPdfPreview(); return; }
     if (control.dataset.action === "cancel-pdf-import") { pdfImportRows = []; $("#pdfPreview").hidden = true; return; }
@@ -2057,11 +2287,19 @@
     if (control.dataset.action === "import-json") { $("#restoreFile").click(); return; }
     if (control.dataset.action === "print-report") { window.print(); return; }
     if (control.dataset.action === "add-person") { addPerson(); return; }
+    if (control.dataset.action === "edit-person") { openPersonEditor(control.dataset.id); return; }
+    if (control.dataset.action === "duplicate-person") { duplicatePerson(control.dataset.id); return; }
+    if (control.dataset.action === "save-person") { savePerson(); return; }
+    if (control.dataset.action === "cancel-person") { cancelPersonEdit(); return; }
     if (control.dataset.action === "remove-person") {
-      participants = readPeople().filter((person) => person.id !== control.dataset.id);
+      const removedId = control.dataset.id;
+      participants = readPeople().filter((person) => person.id !== removedId);
+      if (editingPersonId === removedId) { editingPersonId = ""; editingPersonOriginal = null; }
       renderParticipants();
+      const company = currentCompany();
+      if (company) company.workspace = captureWorkspace();
       markStale();
-      say("Linha removida da simulação temporária.");
+      say("Empregado excluído da sessão atual.");
       return;
     }
     if (control.dataset.action === "apply-model") { applyModel(); return; }
@@ -2102,12 +2340,14 @@
       if (target.value === "12x36") { days.value = "4"; hours.value = "12"; minutes.value = "0"; }
       updateWeekConference(card);
       participants = readPeople();
+      renderEmployeeRoster();
       renderCalendar();
       markStale();
       return;
     }
     if (target.matches("[data-current-day], [data-proposed-week], [data-operating-day], #scaleTemplate")) {
       participants = readPeople();
+      renderEmployeeRoster();
       renderCalendar();
       markStale();
     }
@@ -2124,10 +2364,12 @@
     if (!target.matches("input, select") || !target.closest("#simulador")) return;
     if (target.closest(".participant-card")) {
       participants = readPeople();
+      renderEmployeeRoster();
       renderCalendar();
       updateWeekConference(target.closest(".participant-card"));
     } else if (target.closest(".current-schedule-row") || target.closest("#proposalEditor")) {
       participants = readPeople();
+      renderEmployeeRoster();
       renderCalendar();
     }
     markStale();

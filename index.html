@@ -8,11 +8,11 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'none'; media-src 'none'; object-src 'none'; base-uri 'none'">
   <title>Simulador temporário de jornadas | GCONT</title>
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
-  <link rel="stylesheet" href="styles.css?v=20261214-screens-7">
+  <link rel="stylesheet" href="styles.css?v=20261214-employees-10">
   <script src="assets/vendor/xlsx.full.min.js" defer></script>
   <script src="assets/vendor/jspdf.umd.min.js" defer></script>
   <script src="assets/vendor/jspdf.plugin.autotable.min.js" defer></script>
-  <script src="app.js?v=20261214-screens-7" defer></script>
+  <script src="app.js?v=20261214-employees-10" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
@@ -102,15 +102,6 @@
         </div>
         <p class="company-import-note">O quadro de horário em PDF pode trazer matrícula, nome, data de admissão, cargo, dias da semana, entrada, intervalo e saída. Salário e forma de pagamento não vêm no relatório: complete na prévia, baixe a planilha preenchida ou complete depois em Empregados.</p>
         <div id="companyImportMessage" class="action-message" role="status" hidden></div>
-        <section id="pdfPreview" class="pdf-preview" aria-labelledby="pdfPreviewTitle" hidden>
-          <div class="pdf-preview-heading"><div><p class="eyebrow">IMPORTAÇÃO LOCAL</p><h3 id="pdfPreviewTitle">Prévia do quadro de horário</h3><p id="pdfPreviewSummary"></p></div>
-            <button type="button" class="button button-outline-dark" data-action="cancel-pdf-import">Fechar prévia</button></div>
-          <div id="pdfPreviewRows" class="table-scroll"></div>
-          <div class="company-form-actions pdf-preview-actions">
-            <button type="button" class="button button-outline-dark" data-action="export-pdf-preview">Baixar planilha preenchida</button>
-            <button type="button" class="button button-yellow" data-action="apply-pdf-import">Adicionar empregados encontrados</button>
-          </div>
-        </section>
         <div id="companyEmpty" class="empty-state company-empty">
           <span class="empty-state-icon" aria-hidden="true">+</span>
           <div><strong>Nenhuma empresa cadastrada</strong><span>Crie a primeira empresa para liberar empregados, escalas e análises.</span></div>
@@ -190,6 +181,25 @@
         </header>
         <div class="section-body">
           <div class="privacy-inline"><span aria-hidden="true">i</span> Empregados e salários ficam só nesta sessão. Atualize, feche ou saia da página para apagar os dados.</div>
+          <div class="employee-tools" aria-label="Importar e exportar empregados">
+            <button type="button" class="button button-outline-dark" data-action="download-employee-template">Baixar modelo</button>
+            <button type="button" class="button button-outline-dark" data-action="import-xlsx">Importar planilha</button>
+            <button type="button" class="button button-outline-dark" data-action="import-pdf">Importar quadro de horário (PDF)</button>
+            <button type="button" class="button button-outline-dark" data-action="export-xlsx">Baixar meus dados (Excel)</button>
+          </div>
+          <p class="employee-import-note">Jornada com horas diferentes por dia (ex.: 8h de segunda a sexta e 4h no sábado)? Preencha as colunas de segunda a domingo na ficha. Só o nome é obrigatório; os demais dados podem ser completados depois em Empregados.</p>
+          <p class="employee-import-note">Quadro de horário (PDF): lê o relatório Horário de Trabalho da folha (colunas Código, Nome, Data de Admissão, Cargo, Dias da Semana, Entrada, Intervalo, Saída). Salário e forma de pagamento não vêm nesse relatório: complete na prévia, baixe a planilha preenchida ou complete depois em Empregados.</p>
+          <div id="employeeImportMessage" class="action-message" role="status" hidden></div>
+          <section id="pdfPreview" class="pdf-preview" aria-labelledby="pdfPreviewTitle" hidden>
+            <div class="pdf-preview-heading"><div><p class="eyebrow">IMPORTAÇÃO LOCAL</p><h3 id="pdfPreviewTitle">Prévia do quadro de horário</h3><p id="pdfPreviewSummary"></p></div>
+              <button type="button" class="button button-outline-dark" data-action="cancel-pdf-import">Fechar prévia</button></div>
+            <div id="pdfPreviewRows" class="table-scroll"></div>
+            <div class="company-form-actions pdf-preview-actions">
+              <button type="button" class="button button-outline-dark" data-action="export-pdf-preview">Baixar planilha preenchida</button>
+              <button type="button" class="button button-yellow" data-action="apply-pdf-import">Adicionar empregados encontrados</button>
+            </div>
+          </section>
+          <div id="employeeRoster" class="employee-roster" aria-live="polite"></div>
           <div id="participantsList" class="participant-list" aria-live="polite"></div>
           <div id="participantMessage" class="action-message" role="status" hidden></div>
         </div>

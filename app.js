@@ -754,13 +754,36 @@
     if (showStatus) say("Simulação limpa. Os campos estão vazios.");
   }
 
-  function updateFlowNav() {
-    const current = window.location.hash || "#inicio";
+  function updateFlowNav(section) {
+    const current = section || window.location.hash || "#inicio";
     $$(".flow-nav a").forEach((link) => {
       if (link.getAttribute("href") === current) link.setAttribute("aria-current", "step");
       else link.removeAttribute("aria-current");
     });
   }
+
+  function syncFlowNavToScroll() {
+    const marker = window.scrollY + 150;
+    let current = "#inicio";
+    $$(".flow-nav a").forEach((link) => {
+      const target = $(link.getAttribute("href"));
+      if (target && target.getBoundingClientRect().top + window.scrollY <= marker) {
+        current = link.getAttribute("href");
+      }
+    });
+    updateFlowNav(current);
+  }
+
+  let flowNavFramePending = false;
+  window.addEventListener("scroll", () => {
+    if (flowNavFramePending) return;
+    flowNavFramePending = true;
+    window.requestAnimationFrame(() => {
+      syncFlowNavToScroll();
+      flowNavFramePending = false;
+    });
+  }, { passive: true });
+  window.addEventListener("resize", syncFlowNavToScroll);
 
   document.addEventListener("click", (event) => {
     const control = event.target.closest("[data-action]");
@@ -818,9 +841,12 @@
 
   window.addEventListener("pagehide", () => clearSimulation(false));
   window.addEventListener("pageshow", () => clearSimulation(false));
-  window.addEventListener("hashchange", updateFlowNav);
+  window.addEventListener("hashchange", () => {
+    updateFlowNav();
+    syncFlowNavToScroll();
+  });
   initializeBrandImages();
   renderCoverageTargets();
   renderParticipants();
-  updateFlowNav();
+  syncFlowNavToScroll();
 })(); 

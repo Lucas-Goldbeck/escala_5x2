@@ -7,6 +7,7 @@
   <meta name="referrer" content="no-referrer">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'none'; media-src 'none'; object-src 'none'; base-uri 'none'">
   <title>Simulador temporário de jornadas | GCONT</title>
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
   <link rel="stylesheet" href="styles.css">
   <script src="app.js" defer></script>
 </head>
@@ -20,35 +21,52 @@
           <span class="brand-full-fallback" data-brand-fallback aria-hidden="true">GCONT<small>GESTÃO CONTÁBIL EMPRESARIAL</small></span>
         </span>
       </a>
-      <span class="client-tag">Simulador para clientes</span>
+      <span class="client-tag"><span class="client-tag-dot" aria-hidden="true"></span> Simulador para clientes</span>
     </div>
   </header>
   <main id="conteudo">
-    <section class="hero content-width" id="inicio">
+    <section class="hero-shell content-width" id="inicio">
+      <div class="hero-art" aria-hidden="true"><span></span></div>
       <div class="hero-copy">
-        <p class="eyebrow"><span class="eyebrow-line"></span> GCONT · JORNADAS &amp; ESCALAS</p>
-        <h1>Simule uma escala.<br><span>Comece pelo 5x2.</span></h1>
-        <p class="hero-lead">Informe a operação, descreva a escala atual e ajuste uma proposta 5x2 para comparar jornada e cobertura.</p>
+        <p class="eyebrow hero-eyebrow"><span class="eyebrow-line"></span> GCONT · JORNADAS &amp; ESCALAS</p>
+        <p class="hero-kicker">SIMULADOR OPERACIONAL</p>
+        <h1>Compare jornadas.<br><span>Planeje com clareza.</span></h1>
+        <p class="hero-lead">Organize os horários da operação, registre a escala atual e visualize como uma nova proposta afeta a jornada e a cobertura.</p>
+        <div class="hero-highlights" aria-label="Recursos da simulação">
+          <span><i aria-hidden="true">✓</i> Comparação por cenário</span>
+          <span><i aria-hidden="true">✓</i> Cobertura por horário</span>
+          <span><i aria-hidden="true">✓</i> Dados só nesta sessão</span>
+        </div>
       </div>
-      <div class="hero-actions">
-        <div class="session-pill"><span class="session-dot"></span> Sessão temporária</div>
-        <button type="button" class="button button-yellow" data-action="start-5x2">Começar simulação 5x2</button>
-        <button type="button" class="button button-outline" data-action="clear">Limpar simulação</button>
-      </div>
+      <aside class="hero-panel" aria-labelledby="quickStartTitle">
+        <div class="hero-panel-top">
+          <span class="session-pill"><span class="session-dot"></span> Sessão temporária</span>
+          <span class="hero-panel-count">4 ETAPAS</span>
+        </div>
+        <h2 id="quickStartTitle">Sua simulação, passo a passo</h2>
+        <ol class="hero-steps">
+          <li><a href="#operacao"><span>01</span><span><strong>Descreva a operação</strong><small>Dias, horários e meta</small></span><b aria-hidden="true">↗</b></a></li>
+          <li><a href="#atual"><span>02</span><span><strong>Registre a escala atual</strong><small>Use códigos temporários</small></span><b aria-hidden="true">↗</b></a></li>
+          <li><a href="#proposta"><span>03</span><span><strong>Monte uma proposta</strong><small>5x2, 6x1, 12x36 ou livre</small></span><b aria-hidden="true">↗</b></a></li>
+          <li><a href="#resultado"><span>04</span><span><strong>Gere o diagnóstico</strong><small>Compare horas e cobertura</small></span><b aria-hidden="true">↗</b></a></li>
+        </ol>
+        <button type="button" class="button button-dark hero-start" data-action="start-5x2">Começar pelo modelo 5x2 <span aria-hidden="true">→</span></button>
+        <button type="button" class="hero-clear" data-action="clear">Limpar simulação</button>
+      </aside>
     </section>
     <section class="privacy-banner content-width" role="note" aria-labelledby="privacyTitle">
-      <span class="privacy-mark" aria-hidden="true">!</span>
+      <span class="privacy-mark" aria-hidden="true">✓</span>
       <div>
-        <strong id="privacyTitle">Simulação temporária: nada é salvo ou enviado.</strong>
-        <p>Não informe nomes, documentos ou outros dados pessoais de empregados. Use apenas códigos temporários, como P01 ou EQUIPE-A.</p>
+        <strong id="privacyTitle">Seus dados ficam somente nesta sessão.</strong>
+        <p>Nada é salvo ou enviado. Para proteger as pessoas, use apenas códigos temporários como P01 ou EQUIPE-A — nunca nomes ou documentos.</p>
       </div>
     </section>
     <nav class="flow-nav content-width" aria-label="Seções da simulação">
-      <a href="#inicio">Início</a>
-      <a href="#operacao">Operação</a>
-      <a href="#atual">Equipe</a>
-      <a href="#proposta">Escala</a>
-      <a href="#resultado">Diagnóstico</a>
+      <a href="#inicio"><span class="nav-index" aria-hidden="true">00</span><span>Visão geral</span></a>
+      <a href="#operacao"><span class="nav-index" aria-hidden="true">01</span><span>Operação</span></a>
+      <a href="#atual"><span class="nav-index" aria-hidden="true">02</span><span>Equipe atual</span></a>
+      <a href="#proposta"><span class="nav-index" aria-hidden="true">03</span><span>Nova escala</span></a>
+      <a href="#resultado"><span class="nav-index" aria-hidden="true">04</span><span>Diagnóstico</span></a>
     </nav>
 
     <div class="content-width simulation-flow" id="simulador">
@@ -166,10 +184,8 @@
     </div></section>
   </main>
   <footer class="site-footer"><div class="content-width footer-inner">
-    <span class="footer-brand"><span class="brand-symbol-slot">
-      <img class="brand-symbol brand-image" data-brand-image src="assets/gcont-symbol.png" alt="" width="1000" height="493">
-      <span class="brand-symbol-fallback" data-brand-fallback aria-hidden="true">G</span>
-    </span><span>GCONT · Simulador de jornadas e escalas</span></span>
+    <span class="footer-brand"><span class="brand-symbol-slot"><span class="brand-symbol-fallback" aria-hidden="true">G</span></span>
+    <span>GCONT · Simulador de jornadas e escalas</span></span>
     <span>Nenhum valor informado é persistido ou transmitido pela página.</span>
   </div></footer>
   <div id="liveStatus" class="visually-hidden" aria-live="polite" aria-atomic="true"></div>

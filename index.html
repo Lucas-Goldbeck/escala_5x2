@@ -8,11 +8,11 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'none'; media-src 'none'; object-src 'none'; base-uri 'none'">
   <title>Simulador temporário de jornadas | GCONT</title>
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
-  <link rel="stylesheet" href="styles.css?v=20261214-employee-diagnosis-17">
+  <link rel="stylesheet" href="styles.css?v=20261214-reference-scale-19">
   <script src="assets/vendor/xlsx.full.min.js" defer></script>
   <script src="assets/vendor/jspdf.umd.min.js" defer></script>
   <script src="assets/vendor/jspdf.plugin.autotable.min.js" defer></script>
-  <script src="app.js?v=20261214-employee-diagnosis-17" defer></script>
+  <script src="app.js?v=20261214-reference-scale-19" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
@@ -130,43 +130,67 @@
       </div>
     </section>
     <div class="content-width simulation-flow" id="simulador">
-      <section class="flow-card" id="operacao" role="tabpanel" aria-labelledby="tab-escala" data-screen-panel="escala" data-company-only>
-        <header class="section-head">
-          <div class="step-number">02</div>
-          <div><p class="eyebrow">PONTO DE PARTIDA</p><h2 id="operationTitle">Parâmetros da operação</h2>
-            <p class="section-description">Informe somente o necessário para medir horários e cobertura desejada.</p></div>
+      <section class="flow-card scale-card" id="operacao" role="tabpanel" aria-labelledby="tab-escala" data-screen-panel="escala" data-company-only>
+        <header class="section-head scale-page-heading">
+          <div><p class="eyebrow">PLANEJAMENTO DA JORNADA</p><h2 id="operationTitle">Escala</h2>
+            <p class="section-description">Monte uma sugestão por equipe e fase. Revise os dias, horas e horários antes de exportar.</p></div>
+          <span class="scale-company-badge" id="scaleCompanyBadge"></span>
         </header>
-        <div class="section-body">
-          <fieldset class="field-group">
-            <legend>Dias de funcionamento</legend>
-            <div class="day-options" id="operatingDays">
-              <label class="day-chip"><input type="checkbox" data-operating-day="0"><span>Seg</span></label>
-              <label class="day-chip"><input type="checkbox" data-operating-day="1"><span>Ter</span></label>
-              <label class="day-chip"><input type="checkbox" data-operating-day="2"><span>Qua</span></label>
-              <label class="day-chip"><input type="checkbox" data-operating-day="3"><span>Qui</span></label>
-              <label class="day-chip"><input type="checkbox" data-operating-day="4"><span>Sex</span></label>
-              <label class="day-chip"><input type="checkbox" data-operating-day="5"><span>Sáb</span></label>
-              <label class="day-chip"><input type="checkbox" data-operating-day="6"><span>Dom</span></label>
+        <div class="section-body scale-body">
+          <div class="scale-controls">
+            <label class="field"><span>Equipe</span><select id="scaleTeamFilter"><option value="all">Todas</option></select></label>
+            <label class="field"><span>Sugestão mantém</span><select id="scalePolicy"><option value="hours">As horas da semana (até o limite)</option><option value="contract">A jornada contratual (até o limite)</option><option value="phase">O limite semanal da fase</option></select></label>
+            <label class="field"><span>Fase</span><select id="scalePhase"><option value="42">Fase 1 (42h)</option><option value="40">Fase 2 (40h)</option></select></label>
+          </div>
+          <div class="scale-days-block">
+            <strong>Dias em que a empresa funciona</strong>
+            <div class="scale-business-days" id="operatingDays">
+              <label class="scale-business-day"><input type="checkbox" data-operating-day="0"><span>Seg</span><small>até</small><input id="operatingHours0" type="number" min="0" max="24" step="0.25" inputmode="decimal" data-operating-hours="0" aria-label="Horas de funcionamento na segunda-feira"><b>h</b></label>
+              <label class="scale-business-day"><input type="checkbox" data-operating-day="1"><span>Ter</span><small>até</small><input id="operatingHours1" type="number" min="0" max="24" step="0.25" inputmode="decimal" data-operating-hours="1" aria-label="Horas de funcionamento na terça-feira"><b>h</b></label>
+              <label class="scale-business-day"><input type="checkbox" data-operating-day="2"><span>Qua</span><small>até</small><input id="operatingHours2" type="number" min="0" max="24" step="0.25" inputmode="decimal" data-operating-hours="2" aria-label="Horas de funcionamento na quarta-feira"><b>h</b></label>
+              <label class="scale-business-day"><input type="checkbox" data-operating-day="3"><span>Qui</span><small>até</small><input id="operatingHours3" type="number" min="0" max="24" step="0.25" inputmode="decimal" data-operating-hours="3" aria-label="Horas de funcionamento na quinta-feira"><b>h</b></label>
+              <label class="scale-business-day"><input type="checkbox" data-operating-day="4"><span>Sex</span><small>até</small><input id="operatingHours4" type="number" min="0" max="24" step="0.25" inputmode="decimal" data-operating-hours="4" aria-label="Horas de funcionamento na sexta-feira"><b>h</b></label>
+              <label class="scale-business-day"><input type="checkbox" data-operating-day="5"><span>Sáb</span><small>até</small><input id="operatingHours5" type="number" min="0" max="24" step="0.25" inputmode="decimal" data-operating-hours="5" aria-label="Horas de funcionamento no sábado"><b>h</b></label>
+              <label class="scale-business-day"><input type="checkbox" data-operating-day="6"><span>Dom</span><small>até</small><input id="operatingHours6" type="number" min="0" max="24" step="0.25" inputmode="decimal" data-operating-hours="6" aria-label="Horas de funcionamento no domingo"><b>h</b></label>
             </div>
-          </fieldset>
-          <div class="form-grid operation-grid">
-            <div class="field"><label for="openingTime">Abertura</label><input id="openingTime" type="time" autocomplete="off"></div>
-            <div class="field"><label for="closingTime">Fechamento</label><input id="closingTime" type="time" autocomplete="off">
-              <span class="field-hint">Se fechar após a meia-noite, informe o horário do dia seguinte.</span></div>
-            <div class="field"><label for="minimumCoverage">Meta geral de cobertura (opcional)</label>
-              <input id="minimumCoverage" type="number" min="1" max="999" step="1" inputmode="numeric" placeholder="Ex.: 3" autocomplete="off">
-              <span class="field-hint">Pessoas simultâneas. Usada na análise de cobertura.</span></div>
-            <div class="field"><label for="referenceHours">Jornada semanal de referência (opcional)</label>
-              <input id="referenceHours" type="number" min="1" max="168" step="0.5" inputmode="decimal" placeholder="Horas informadas" autocomplete="off">
-              <span class="field-hint">Comparação descritiva, não um limite legal.</span></div>
-            <div class="field"><label for="cycleWeeks">Ciclo da escala</label>
-              <select id="cycleWeeks"><option value="">Escolha um ciclo</option><option value="1">1 semana</option><option value="2">2 semanas</option><option value="4">4 semanas (ciclo mensal aproximado)</option></select></div>
+            <p class="scale-helper">Meio período? Informe as horas de trabalho do dia (ex.: Sáb, 4). Em branco, a sugestão usa o limite diário da fase.</p>
           </div>
-          <p class="inline-note">Dias apresentados de segunda a domingo. Quatro semanas são um ciclo recorrente, não um calendário de datas reais.</p>
-          <div class="current-schedule-block">
-            <div class="subsection-head"><div><h3>Horários atuais por dia</h3><p>Informe entrada, saída e intervalo de cada empregado na semana.</p></div></div>
+          <div class="scale-actions">
+            <button type="button" class="button button-orange" data-action="suggest-scale">Sugerir escala</button>
+            <button type="button" class="button button-blue" data-action="export-scale-xlsx">Baixar escala (Excel)</button>
+            <button type="button" class="button button-blue" data-action="export-scale-pdf">Baixar escala (PDF)</button>
+          </div>
+          <p class="scale-guidance" id="scaleGuidance">A sugestão cria duas folgas semanais e alterna os grupos conforme os dias de funcionamento. Empregados em 12x36, turno de revezamento e hipersuficientes mantêm a escala atual para revisão. Confira acordos e convenções antes de aplicar.</p>
+          <details class="scale-details">
+            <summary>Turnos da empresa (opcional)</summary>
+            <div class="form-grid scale-defaults-grid">
+              <div class="field"><label for="proposalStart">Entrada padrão</label><input id="proposalStart" type="time" autocomplete="off"></div>
+              <div class="field"><label for="proposalEnd">Saída padrão</label><input id="proposalEnd" type="time" autocomplete="off"></div>
+              <div class="field"><label for="proposalBreakMinutes">Intervalo padrão (minutos)</label><input id="proposalBreakMinutes" type="number" min="0" max="720" step="5" inputmode="numeric" value="90" autocomplete="off"></div>
+              <div class="field"><label for="proposalBreakStart">Início padrão do intervalo</label><input id="proposalBreakStart" type="time" autocomplete="off"></div>
+            </div>
+          </details>
+          <details class="scale-details">
+            <summary>Horários e metas da operação (análise complementar)</summary>
+            <div class="form-grid scale-defaults-grid">
+              <div class="field"><label for="openingTime">Abertura</label><input id="openingTime" type="time" autocomplete="off"></div>
+              <div class="field"><label for="closingTime">Fechamento</label><input id="closingTime" type="time" autocomplete="off"></div>
+              <div class="field"><label for="minimumCoverage">Meta geral de cobertura (opcional)</label><input id="minimumCoverage" type="number" min="1" max="999" step="1" inputmode="numeric" placeholder="Ex.: 3" autocomplete="off"></div>
+              <div class="field"><label for="referenceHours">Jornada semanal de referência (opcional)</label><input id="referenceHours" type="number" min="1" max="168" step="0.5" inputmode="decimal" placeholder="Horas informadas" autocomplete="off"></div>
+              <div class="field"><label for="scaleTemplate">Modelo para análise</label><select id="scaleTemplate"><option value="5x2" selected>5x2 sugerido</option><option value="6x1">6x1</option><option value="12x36">12x36</option><option value="custom">Personalizada</option></select></div>
+              <div class="field"><label for="participantOffset">Defasagem inicial (dias)</label><input id="participantOffset" type="number" min="0" max="6" step="1" value="0" inputmode="numeric"></div>
+              <div class="field"><label for="weeklyRotation">Rodízio semanal (dias)</label><input id="weeklyRotation" type="number" min="0" max="6" step="1" value="1" inputmode="numeric"></div>
+              <div class="field scale-cycle-field"><label for="cycleWeeks">Semanas do ciclo</label><select id="cycleWeeks"><option value="6" selected>6 semanas</option><option value="1">1 semana</option><option value="2">2 semanas</option><option value="3">3 semanas</option><option value="4">4 semanas</option><option value="5">5 semanas</option></select></div>
+            </div>
+          </details>
+          <details class="scale-details">
+            <summary>Horários atuais por dia (opcional para comparar)</summary>
             <div id="currentScheduleEditor" class="current-schedule-editor" aria-live="polite"></div>
-          </div>
+          </details>
+          <div id="modelMessage" class="action-message" role="status" hidden></div>
+          <div class="scale-week-tabs" id="scaleWeekTabs" role="tablist" aria-label="Semanas da escala"></div>
+          <div id="proposalEditor" class="proposal-editor scale-proposal-editor" aria-live="polite"></div>
+          <div id="cycleCalendar" class="calendar-container" hidden aria-live="polite"></div>
         </div>
       </section>
 
@@ -201,39 +225,6 @@
           <div id="employeeRoster" class="employee-roster" aria-live="polite"></div>
           <div id="participantsList" class="participant-list" aria-live="polite"></div>
           <div id="participantMessage" class="action-message" role="status" hidden></div>
-        </div>
-      </section>
-
-      <section class="flow-card" id="proposta" role="tabpanel" aria-labelledby="tab-escala" data-screen-panel="escala" data-company-only>
-        <header class="section-head">
-          <div class="step-number">06</div>
-          <div><p class="eyebrow">CENÁRIO PARA TESTE</p><h2 id="proposalTitle">Nova escala</h2>
-            <p class="section-description">Use um modelo como ponto de partida ou escolha a escala personalizada. Edite a grade por código e semana.</p></div>
-        </header>
-        <div class="section-body">
-          <div class="form-grid proposal-grid">
-            <div class="field"><label for="scaleTemplate">Modelo inicial</label>
-              <select id="scaleTemplate"><option value="">Escolha um modelo</option><option value="5x2">5x2</option><option value="6x1">6x1</option><option value="12x36">12x36</option><option value="custom">Personalizada</option></select></div>
-            <div class="field"><label for="proposalStart">Entrada padrão</label><input id="proposalStart" type="time" autocomplete="off"></div>
-            <div class="field"><label for="proposalEnd">Saída padrão</label><input id="proposalEnd" type="time" autocomplete="off"></div>
-            <div class="field"><label for="proposalBreakMinutes">Intervalo padrão (minutos)</label>
-              <input id="proposalBreakMinutes" type="number" min="0" max="720" step="5" inputmode="numeric" placeholder="Informe inclusive 0" autocomplete="off"></div>
-            <div class="field"><label for="proposalBreakStart">Início padrão do intervalo</label><input id="proposalBreakStart" type="time" autocomplete="off">
-              <span class="field-hint">Necessário quando o intervalo for maior que zero.</span></div>
-            <div class="field"><label for="participantOffset">Defasagem inicial entre códigos (dias)</label>
-              <input id="participantOffset" type="number" min="0" max="6" step="1" inputmode="numeric" placeholder="0 a 6" autocomplete="off">
-              <span class="field-hint">Distribui o início do padrão entre participantes.</span></div>
-            <div class="field"><label for="weeklyRotation">Deslocamento por semana (dias)</label>
-              <input id="weeklyRotation" type="number" min="0" max="6" step="1" inputmode="numeric" placeholder="0 a 6" autocomplete="off">
-              <span class="field-hint">Aplicado a 5x2 e 6x1. A grade continua editável.</span></div>
-            <div class="model-action"><button type="button" class="button button-yellow" data-action="apply-model">Aplicar modelo à grade</button></div>
-          </div>
-          <div id="modelMessage" class="action-message" role="status" hidden></div>
-          <div class="calendar-heading"><div><h3>Editor do ciclo</h3><p>Marque Trabalho ou Folga para cada código e semana.</p></div>
-            <span class="calendar-key"><i class="key-work"></i> Trabalho <i class="key-rest"></i> Folga</span></div>
-          <div id="proposalEditor" class="proposal-editor" aria-live="polite"></div>
-          <div id="cycleCalendar" class="calendar-container" aria-live="polite"></div>
-          <p class="inline-note">O modelo é somente uma sugestão configurável. A grade não aplica regras legais nem exceções de feriado por data.</p>
         </div>
       </section>
 

@@ -15,6 +15,7 @@
   let nextPerson = 1;
   let resultExists = false;
   let activeTab = "inicio";
+  let activeScaleWeek = 0;
   let pdfImportRows = [];
   let pdfJsPromise = null;
 
@@ -57,7 +58,7 @@
 
   function cycleCount() {
     const count = Number($("#cycleWeeks").value);
-    return [1, 2, 4].includes(count) ? count : 0;
+    return Number.isInteger(count) && count >= 1 && count <= 6 ? count : 0;
   }
 
   function setMessage(id, message, kind) {
@@ -119,13 +120,98 @@
   }
 
   function emptyWorkspace() {
-    return { fields: {}, operatingDays: [], targets: [], participants: [], nextPerson: 1 };
+    const fields = {
+      openingTime: "", closingTime: "", minimumCoverage: "", referenceHours: "", proposalStart: "", proposalEnd: "",
+      proposalBreakMinutes: "90", proposalBreakStart: "", scaleTeamFilter: "all", scalePolicy: "hours", scalePhase: "42",
+      cycleWeeks: "6", scaleTemplate: "5x2", participantOffset: "0", weeklyRotation: "1"
+    };
+    DAYS.forEach((_, day) => { fields["operatingHours" + day] = ""; });
+    return { fields, operatingDays: [0, 1, 2, 3, 4, 5], targets: [], participants: [], nextPerson: 1 };
+  }
+
+  function proposalShiftCell(person, week, day) {
+    const stored = person.proposedWeekShifts && person.proposedWeekShifts[week] && person.proposedWeekShifts[week][day];
+    const isWorking = Boolean((person.proposedWeeks && person.proposedWeeks[week] || []).includes(day));
+    const oldMinutes = person.currentWeekMinutes && person.currentWeekMinutes[day];
+    const fallbackMinutes = oldMinutes != null ? Number(oldMinutes) :
+      Math.max(0, Number(person.hoursPerDay || 7) * 60 + Number(person.minutesPerDay || 20));
+    const valueOr = (key, fallback) => stored && Object.prototype.hasOwnProperty.call(stored, key)
+      ? String(stored[key] == null ? "" : stored[key]) : String(fallback == null ? "" : fallback);
+    let hours = valueOr("hours", isWorking ? String(Math.round(fallbackMinutes / 60 * 100) / 100) : "");
+    if (isWorking && hours === "") hours = String(Math.round(fallbackMinutes / 60 * 100) / 100);
+    return {
+      hours,
+      start: valueOr("start", person.proposedStart || $("#proposalStart")?.value || ""),
+      end: valueOr("end", person.proposedEnd || $("#proposalEnd")?.value || ""),
+      breakMinutes: valueOr("breakMinutes", person.proposedBreakMinutes || $("#proposalBreakMinutes")?.value || "90"),
+      breakStart: valueOr("breakStart", person.proposedBreakStart || $("#proposalBreakStart")?.value || "")
+    };
+  }
+
+  function cloneProposalShiftWeeks(person, weeks) {
+    return Array.from({ length: weeks }, (_, week) => DAYS.map((_, day) => ({ ...proposalShiftCell(person, week, day) })));
+  }
+
+  function initializeProposalBaseline(person, weeks) {
+    const scale = person.currentScale || "6x1";
+    const currentDays = (person.currentDays || []).slice();
+    const workDays = scale === "5x2" ? 5 : scale === "12x36" ? 4 :
+      Math.max(1, Math.min(7, Number(person.workDaysPerWeek) || 6));
+    const baseDays = currentDays.length ? currentDays : scale === "12x36" ? [0, 2, 4, 6] :
+      Array.from({ length: workDays }, (_, day) => day);
+    const weekDays = (week) => scale === "12x36" && baseDays.length === 4 && week % 2
+      ? DAYS.map((_, day) => day).filter((day) => !baseDays.includes(day)) : baseDays.slice();
+    const shifts = person.currentShifts || [];
+    person.proposedWeeks = Array.from({ length: weeks }, (_, week) => weekDays(week));
+    person.proposedWeekShifts = Array.from({ length: weeks }, (_, week) => DAYS.map((_, day) => {
+      const shift = shifts[day] || {};
+      const currentMinutes = person.currentWeekMinutes && person.currentWeekMinutes[day];
+      const explicitMinutes = currentMinutes != null && Number(currentMinutes) > 0 ? Number(currentMinutes) : null;
+      const span = shift.start && shift.end ? shiftMinutes(shift.start, shift.end) : null;
+      const interval = shift.breakMinutes !== "" && shift.breakMinutes != null ? Number(shift.breakMinutes) : Number(person.breakMinutes || 90);
+      const net = explicitMinutes != null ? Number(explicitMinutes) : span == null ? null : Math.max(0, span - interval);
+      const dailyFallback = Math.max(0, Number(person.hoursPerDay || 7) + Number(person.minutesPerDay || 20) / 60);
+      const hours = net == null ? dailyFallback : net / 60;
+      return {
+        hours: weekDays(week).includes(day) ? String(Math.round(hours * 100) / 100) : "",
+        start: shift.start || person.currentStart || "",
+        end: shift.end || person.currentEnd || "",
+        breakMinutes: shift.breakMinutes !== "" && shift.breakMinutes != null ? String(shift.breakMinutes) : String(person.breakMinutes || "90"),
+        breakStart: shift.breakStart || person.currentBreakStart || ""
+      };
+    }));
+    person.proposalInitialized = true;
+    person.proposalMode = "current";
+  }
+
+  function ensureProposalBaseline() {
+    const weeks = cycleCount() || 6;
+    participants.forEach((person) => {
+      if (person.proposalMode === "current") {
+        initializeProposalBaseline(person, weeks);
+        return;
+      }
+      if (person.proposalMode === "suggested" || person.proposalMode === "custom") return;
+      const hasExistingProposal = (person.proposedWeeks || []).some((week) => Array.isArray(week) && week.length);
+      if (hasExistingProposal) {
+        person.proposalInitialized = true;
+        person.proposalMode = "suggested";
+      }
+      else initializeProposalBaseline(person, weeks);
+    });
+  }
+
+  function markProposalCustom(personId) {
+    const person = participants.find((item) => item.id === personId);
+    if (!person) return;
+    person.proposalInitialized = true;
+    person.proposalMode = "custom";
   }
 
   function captureWorkspace() {
-    const fieldIds = ["openingTime", "closingTime", "minimumCoverage", "referenceHours", "cycleWeeks",
+    const fieldIds = ["openingTime", "closingTime", "minimumCoverage", "referenceHours", "cycleWeeks", "scaleTeamFilter", "scalePolicy", "scalePhase",
       "scaleTemplate", "proposalStart", "proposalEnd", "proposalBreakMinutes", "proposalBreakStart",
-      "participantOffset", "weeklyRotation"];
+      "participantOffset", "weeklyRotation"].concat(DAYS.map((_, day) => "operatingHours" + day));
     const fields = {};
     fieldIds.forEach((id) => { fields[id] = $("#" + id).value; });
     return {
@@ -141,8 +227,10 @@
     editingPersonId = "";
     editingPersonOriginal = null;
     const data = workspace || emptyWorkspace();
-    const fields = data.fields || {};
+    const fields = { ...emptyWorkspace().fields, ...(data.fields || {}) };
     Object.keys(fields).forEach((id) => { if ($("#" + id)) $("#" + id).value = fields[id]; });
+    activeScaleWeek = 0;
+    $$('[data-operating-hours]').forEach((input) => { input.value = fields["operatingHours" + input.dataset.operatingHours] || ""; });
     $$('[data-operating-day]').forEach((input) => {
       input.checked = (data.operatingDays || []).includes(Number(input.dataset.operatingDay));
     });
@@ -151,7 +239,8 @@
       currentDays: (person.currentDays || []).slice(),
       currentWeekMinutes: (person.currentWeekMinutes || []).slice(),
       currentShifts: (person.currentShifts || DAYS.map(() => ({ start: "", end: "", breakMinutes: "", breakStart: "" }))).map((shift) => ({ ...shift })),
-      proposedWeeks: (person.proposedWeeks || []).map((week) => week.slice())
+      proposedWeeks: (person.proposedWeeks || []).map((week) => week.slice()),
+      proposedWeekShifts: cloneProposalShiftWeeks(person, Number(fields.cycleWeeks) || 6)
     }));
     nextPerson = Number(data.nextPerson) || participants.length + 1;
     resultExists = false;
@@ -306,6 +395,7 @@
   function readPeople() {
     const cards = $$(".participant-card");
     const editedPeople = cards.map((card) => {
+      const storedPerson = participants.find((person) => person.id === card.dataset.personId) || {};
       const value = (name) => {
         const input = $('[data-field="' + name + '"]', card);
         return input ? input.value : "";
@@ -333,11 +423,10 @@
       const workDays = Math.max(1, Math.min(7, Number(value("workDaysPerWeek")) || (scale === "5x2" ? 5 : scale === "12x36" ? 4 : 6)));
       const currentDays = hasWeekInput ? explicitDays : explicitDays.length ? explicitDays : scale === "12x36" ? [0, 2, 4, 6]
         : Array.from({ length: scale === "5x2" ? 5 : workDays }, (_, day) => day);
-      const weeks = cycleCount() || 1;
-      const proposalInputs = $$("#proposalEditor [data-proposed-week]").filter((input) => input.dataset.personId === card.dataset.personId);
-      const proposedWeeks = Array.from({ length: weeks }, (_, week) => proposalInputs
-        .filter((input) => Number(input.dataset.proposedWeek) === week && input.checked)
-        .map((input) => Number(input.dataset.proposedDay)));
+      const weeks = cycleCount() || 6;
+      const proposedWeeks = Array.from({ length: weeks }, (_, week) =>
+        storedPerson.proposedWeeks && storedPerson.proposedWeeks[week] ? storedPerson.proposedWeeks[week].slice() : []);
+      const proposedWeekShifts = cloneProposalShiftWeeks(storedPerson, weeks);
       const firstShift = currentShifts.find((shift) => shift.start && shift.end) || {};
       const breakMinutes = firstShift.breakMinutes != null && firstShift.breakMinutes !== "" ? firstShift.breakMinutes : (value("breakMinutes") || "0");
       return {
@@ -369,6 +458,9 @@
         currentBreakMinutes: breakMinutes,
         currentBreakStart: firstShift.breakStart || "",
         proposedWeeks,
+        proposedWeekShifts,
+        proposalInitialized: Boolean(storedPerson.proposalInitialized),
+        proposalMode: storedPerson.proposalMode || "current",
         proposedStart: value("proposedStart"),
         proposedEnd: value("proposedEnd"),
         proposedBreakMinutes: value("proposedBreakMinutes"),
@@ -401,13 +493,23 @@
         person.currentBreakMinutes = firstShift.breakMinutes || person.breakMinutes || "0";
         person.currentBreakStart = firstShift.breakStart || "";
       }
-      const proposalInputs = $$("#proposalEditor [data-proposed-week]").filter((input) => input.dataset.personId === person.id);
-      if (proposalInputs.length) {
-        const weeks = cycleCount() || 1;
-        person.proposedWeeks = Array.from({ length: weeks }, (_, week) => proposalInputs
-          .filter((input) => Number(input.dataset.proposedWeek) === week && input.checked)
-          .map((input) => Number(input.dataset.proposedDay)));
-      }
+      const weeks = cycleCount() || 6;
+      person.proposedWeeks = Array.from({ length: weeks }, (_, week) =>
+        person.proposedWeeks && person.proposedWeeks[week] ? person.proposedWeeks[week].slice() : []);
+      person.proposedWeekShifts = cloneProposalShiftWeeks(person, weeks);
+      const workInputs = $$("#proposalEditor [data-proposed-week]").filter((input) => input.dataset.personId === person.id);
+      Array.from(new Set(workInputs.map((input) => Number(input.dataset.proposedWeek)))).forEach((week) => {
+        person.proposedWeeks[week] = workInputs.filter((input) => Number(input.dataset.proposedWeek) === week && input.checked)
+          .map((input) => Number(input.dataset.proposedDay));
+      });
+      $$("#proposalEditor [data-proposed-schedule-field]").filter((input) => input.dataset.personId === person.id).forEach((input) => {
+        const week = Number(input.dataset.scheduleWeek);
+        const day = Number(input.dataset.scheduleDay);
+        if (!person.proposedWeekShifts[week] || !person.proposedWeekShifts[week][day]) return;
+        person.proposedWeekShifts[week][day][input.dataset.proposedScheduleField] = input.value;
+      });
+      if (workInputs.length) person.proposalInitialized = true;
+      if (workInputs.length && !person.proposalMode) person.proposalMode = "current";
       return person;
     });
   }
@@ -523,26 +625,77 @@
   function renderProposalEditor() {
     const target = $("#proposalEditor");
     if (!target) return;
-    const weeks = cycleCount();
+    ensureProposalBaseline();
+    const weeks = cycleCount() || 6;
+    activeScaleWeek = Math.max(0, Math.min(activeScaleWeek, weeks - 1));
+    const weekTabs = $("#scaleWeekTabs");
+    if (weekTabs) {
+      weekTabs.hidden = !participants.length;
+      weekTabs.innerHTML = Array.from({ length: weeks }, (_, week) =>
+        '<button type="button" role="tab" aria-selected="' + (week === activeScaleWeek ? "true" : "false") +
+        '" class="scale-week-tab' + (week === activeScaleWeek ? " is-active" : "") + '" data-scale-week="' + week +
+        '" aria-controls="proposalEditor">Semana ' + (week + 1) + "</button>").join("");
+    }
+    const company = currentCompany();
+    const heading = $("#operationTitle");
+    if (heading) heading.textContent = "Escala" + (company ? " · " + (company.name || company.cnpj || "Empresa") : "");
+    const badge = $("#scaleCompanyBadge");
+    if (badge) badge.textContent = company && company.cnpj ? company.cnpj : "GCONT · JORNADAS";
     if (!participants.length) {
-      target.innerHTML = '<div class="calendar-empty">Adicione empregados para configurar a nova escala.</div>';
+      target.innerHTML = '<div class="calendar-empty scale-empty">Cadastre ou importe empregados para montar a escala sugerida.</div>';
       return;
     }
-    if (!weeks) {
-      target.innerHTML = '<div class="calendar-empty">Escolha o ciclo da escala para editar os dias de cada empregado.</div>';
+    const selectedTeam = $("#scaleTeamFilter") ? $("#scaleTeamFilter").value : "all";
+    const visiblePeople = selectedTeam === "all" ? participants : participants.filter((person) => (person.team || person.role || "Sem equipe") === selectedTeam);
+    if (!visiblePeople.length) {
+      target.innerHTML = '<div class="calendar-empty scale-empty">Nenhum empregado nesta equipe.</div>';
       return;
     }
-    target.innerHTML = participants.map((person) => {
-      const cards = Array.from({ length: weeks }, (_, week) => {
-        const days = person.proposedWeeks && person.proposedWeeks[week] || [];
-        const options = DAYS.map((dayName, day) => '<label class="day-chip"><input type="checkbox" data-proposed-week="' + week +
-          '" data-proposed-day="' + day + '" data-person-id="' + escapeHtml(person.id) + '"' +
-          (days.includes(day) ? " checked" : "") + '><span>' + dayName + '</span></label>').join("");
-        return '<fieldset class="proposal-week"><legend>Semana ' + (week + 1) + '</legend><div class="day-options">' + options + '</div></fieldset>';
+    const week = activeScaleWeek;
+    const rows = visiblePeople.map((person) => {
+      const days = person.proposedWeeks && person.proposedWeeks[week] || [];
+      const cells = DAYS.map((dayName, day) => {
+        const isWorking = days.includes(day);
+        const cell = proposalShiftCell(person, week, day);
+        if (!isWorking) return '<td><div class="scale-day-cell is-rest"><label class="scale-day-toggle"><input type="checkbox" data-proposed-week="' + week +
+          '" data-proposed-day="' + day + '" data-person-id="' + escapeHtml(person.id) + '" aria-label="' + dayName + ' · alternar trabalho e folga"><span>Folga</span></label></div></td>';
+        const hours = proposedCellHours(person, week, day);
+        const interval = Math.max(0, Number(cell.breakMinutes) || 0);
+        const intervalLabel = interval ? "int. " + durationLabel(interval) : "sem intervalo";
+        const field = (key, type, value, aria, attrs) => '<input type="' + type + '" value="' + escapeHtml(value) +
+          '" data-proposed-schedule-field="' + key + '" data-schedule-week="' + week + '" data-schedule-day="' + day +
+          '" data-person-id="' + escapeHtml(person.id) + '" aria-label="' + escapeHtml(person.name + " · " + dayName + " · " + aria) + '"' +
+          (attrs ? " " + attrs : "") + ">";
+        return '<td><div class="scale-day-cell"><label class="scale-day-toggle is-working"><input type="checkbox" data-proposed-week="' + week +
+          '" data-proposed-day="' + day + '" data-person-id="' + escapeHtml(person.id) + '" checked aria-label="' + dayName + ' · alternar trabalho e folga"><span>Trabalha</span></label>' +
+          '<label class="scale-hours-input">' + field("hours", "number", cell.hours, "horas de trabalho", 'min="0" max="24" step="0.01" inputmode="decimal"') +
+          '<small data-scale-cell-hours data-person-id="' + escapeHtml(person.id) + '" data-schedule-week="' + week + '" data-schedule-day="' + day + '">' +
+          (hours == null ? "—" : formatNumber(hours) + "h") + '</small></label>' +
+          '<div class="scale-time-fields">' + field("start", "time", cell.start, "entrada") + field("end", "time", cell.end, "saída") + '</div>' +
+          '<small class="scale-interval-note" data-interval-note>' + intervalLabel + '</small></div></td>';
       }).join("");
-      return '<article class="proposal-person"><header><strong>' + escapeHtml(person.name || person.code || "Empregado") +
-        '</strong><span>' + escapeHtml(person.code || "") + '</span></header>' + cards + '</article>';
+      const weekTotal = days.reduce((sum, day) => sum + proposedCellHours(person, week, day), 0);
+      return '<tr data-person-id="' + escapeHtml(person.id) + '"><th scope="row" class="scale-employee-cell"><strong>' + escapeHtml(person.name || person.code || "Empregado") +
+        '</strong><span>' + escapeHtml((person.role || person.team || "Sem equipe") + " · " + (person.currentScale || "6x1")) +
+        '</span></th>' + cells + '<td class="scale-week-total" data-scale-week-total>' + formatNumber(weekTotal) + 'h</td></tr>';
     }).join("");
+    target.innerHTML = '<div class="scale-grid-scroll"><table class="scale-grid"><thead><tr><th>Empregado</th>' +
+      DAYS.map((day, index) => '<th>' + day + (index === 5 && number($("[data-operating-hours=\"5\"]")?.value) != null ? '<small>até ' + formatNumber(number($("[data-operating-hours=\"5\"]").value)) + 'h</small>' : "") + '</th>').join("") +
+      '<th>Semana</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
+    const openDays = new Set($$("[data-operating-day]:checked").map((input) => Number(input.dataset.operatingDay)));
+    $$(".scale-grid thead th", target).slice(1, 8).forEach((header, day) => {
+      const enteredHours = number($('[data-operating-hours="' + day + '"]').value);
+      const note = !openDays.has(day) ? "fechado" : enteredHours != null ? "até " + formatNumber(enteredHours) + "h" : "";
+      let noteElement = $("small", header);
+      if (note && !noteElement) {
+        noteElement = document.createElement("small");
+        header.appendChild(noteElement);
+      }
+      if (noteElement) {
+        noteElement.textContent = note;
+        noteElement.hidden = !note;
+      }
+    });
   }
 
   function updateWeekConference(card) {
@@ -571,6 +724,64 @@
   function durationLabel(minutes) {
     const total = Math.max(0, Math.round(minutes));
     return Math.floor(total / 60) + "h" + String(total % 60).padStart(2, "0");
+  }
+
+  function proposedCellHours(person, week, day) {
+    if (!(person.proposedWeeks && person.proposedWeeks[week] || []).includes(day)) return 0;
+    const cell = proposalShiftCell(person, week, day);
+    const entered = number(cell.hours);
+    if (entered != null && entered >= 0) return entered;
+    const schedule = effectiveSchedule(person, "proposed", day, week);
+    const net = netMinutes(schedule);
+    if (net != null) return net / 60;
+    const currentMinutes = person.currentWeekMinutes && person.currentWeekMinutes[day];
+    return currentMinutes != null ? Number(currentMinutes) / 60 :
+      Math.max(0, Number(person.hoursPerDay || 7) + Number(person.minutesPerDay || 20) / 60);
+  }
+
+  function refreshScaleSummaries() {
+    $$(".scale-grid tbody tr[data-person-id]").forEach((row) => {
+      const person = participants.find((item) => item.id === row.dataset.personId);
+      if (!person) return;
+      DAYS.forEach((_, day) => {
+        const output = $('[data-scale-cell-hours][data-person-id="' + person.id + '"][data-schedule-week="' + activeScaleWeek + '"][data-schedule-day="' + day + '"]');
+        if (output) {
+          const hours = proposedCellHours(person, activeScaleWeek, day);
+          output.textContent = (person.proposedWeeks[activeScaleWeek] || []).includes(day) ? formatNumber(hours) + "h" : "—";
+        }
+      });
+      const total = (person.proposedWeeks[activeScaleWeek] || []).reduce((sum, day) => sum + proposedCellHours(person, activeScaleWeek, day), 0);
+      const totalOutput = $$("[data-scale-week-total]").find((output) => output.closest("tr") === row);
+      if (totalOutput) totalOutput.textContent = formatNumber(total) + "h";
+    });
+  }
+
+  function syncScaleCellTime(input) {
+    const person = participants.find((item) => item.id === input.dataset.personId);
+    if (!person) return;
+    const week = Number(input.dataset.scheduleWeek);
+    const day = Number(input.dataset.scheduleDay);
+    const cell = person.proposedWeekShifts && person.proposedWeekShifts[week] && person.proposedWeekShifts[week][day];
+    if (!cell) return;
+    const startMinute = parseTime(cell.start);
+    const endMinute = parseTime(cell.end);
+    const breakMinutes = Math.max(0, Number(cell.breakMinutes) || 0);
+    const hoursInput = $$('#proposalEditor [data-proposed-schedule-field="hours"]').find((item) =>
+      item.dataset.personId === person.id && Number(item.dataset.scheduleWeek) === week && Number(item.dataset.scheduleDay) === day);
+    const endInput = $$('#proposalEditor [data-proposed-schedule-field="end"]').find((item) =>
+      item.dataset.personId === person.id && Number(item.dataset.scheduleWeek) === week && Number(item.dataset.scheduleDay) === day);
+    if ((input.dataset.proposedScheduleField === "hours" || input.dataset.proposedScheduleField === "start") && startMinute != null && number(cell.hours) != null) {
+      cell.end = timeLabel(startMinute + Math.round(Number(cell.hours) * 60) + breakMinutes);
+      if (endInput) endInput.value = cell.end;
+    } else if (input.dataset.proposedScheduleField === "end" && startMinute != null && endMinute != null) {
+      const workedMinutes = shiftMinutes(cell.start, cell.end) - breakMinutes;
+      if (workedMinutes >= 0) {
+        cell.hours = String(Math.round(workedMinutes / 60 * 100) / 100);
+        if (hoursInput) hoursInput.value = cell.hours;
+      }
+    }
+    renderProposalEditor();
+    refreshScaleSummaries();
   }
 
   function employeeWeeklySummary(person) {
@@ -623,12 +834,23 @@
     roster.innerHTML = '<div class="table-scroll"><table class="employee-roster-table" aria-label="Empregados cadastrados"><thead><tr><th>Matr.</th><th>Nome</th><th>Cargo</th><th>Pagamento</th><th>Jornada</th><th>Escala</th><th>Ações</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
   }
 
+  function renderScaleControls() {
+    const select = $("#scaleTeamFilter");
+    if (!select) return;
+    const previous = select.value || "all";
+    const teams = Array.from(new Set(participants.map((person) => person.team || person.role || "Sem equipe").filter(Boolean)))
+      .sort((a, b) => a.localeCompare(b, "pt-BR"));
+    select.innerHTML = '<option value="all">Todas</option>' + teams.map((team) => '<option value="' + escapeHtml(team) + '">' + escapeHtml(team) + "</option>").join("");
+    select.value = teams.includes(previous) ? previous : "all";
+  }
+
   function renderParticipants() {
     const list = $("#participantsList");
     renderEmployeeRoster();
     const editing = participants.find((person) => person.id === editingPersonId);
     list.innerHTML = editing ? renderPerson(editing) : "";
     renderCurrentSchedule();
+    renderScaleControls();
     renderProposalEditor();
     renderCalendar();
     renderChecklist();
@@ -687,7 +909,8 @@
       currentDays: (person.currentDays || []).slice(),
       currentWeekMinutes: (person.currentWeekMinutes || []).slice(),
       currentShifts: (person.currentShifts || []).map((shift) => ({ ...shift })),
-      proposedWeeks: (person.proposedWeeks || []).map((week) => week.slice())
+      proposedWeeks: (person.proposedWeeks || []).map((week) => week.slice()),
+      proposedWeekShifts: (person.proposedWeekShifts || []).map((week) => week.map((shift) => ({ ...shift })))
     };
   }
 
@@ -712,7 +935,8 @@
       currentDays: [], currentWeekMinutes: DAYS.map(() => null),
       currentShifts: DAYS.map(() => ({ start: "", end: "", breakMinutes: "", breakStart: "" })),
       currentStart: "", currentEnd: "", currentBreakMinutes: "", currentBreakStart: "",
-      proposedWeeks: Array.from({ length: cycleCount() || 1 }, () => []),
+      proposedWeeks: Array.from({ length: cycleCount() || 6 }, () => []),
+      proposedWeekShifts: Array.from({ length: cycleCount() || 6 }, () => DAYS.map(() => ({ hours: "", start: "", end: "", breakMinutes: "90", breakStart: "" }))),
       proposedStart: "", proposedEnd: "", proposedBreakMinutes: "", proposedBreakStart: ""
     });
     editingPersonId = identity.id;
@@ -795,8 +1019,10 @@
       const weeks = (person.proposedWeeks || []).slice(0, count);
       while (weeks.length < count) weeks.push([]);
       person.proposedWeeks = weeks;
+      person.proposedWeekShifts = cloneProposalShiftWeeks(person, count);
       return person;
     });
+    activeScaleWeek = Math.min(activeScaleWeek, count - 1);
     renderParticipants();
     markStale();
   }
@@ -843,12 +1069,119 @@
         proposedWeeks.push(selected);
       }
       person.proposedWeeks = proposedWeeks;
+      person.proposalInitialized = true;
+      person.proposalMode = model === "custom" ? "custom" : "suggested";
       return person;
     });
     renderParticipants();
     setMessage("modelMessage", model === "custom"
       ? "Grade personalizada criada vazia. Marque os dias de trabalho em cada semana."
       : "Padrão " + model + " gerado com as defasagens informadas. Revise e edite a distribuição de cada código.", "success");
+    markStale();
+  }
+
+  function suggestScale() {
+    participants = readPeople();
+    if (!participants.length) {
+      setMessage("modelMessage", "Cadastre ou importe empregados antes de sugerir uma escala.", "error");
+      return;
+    }
+    let operatingDays = $$('[data-operating-day]:checked').map((input) => Number(input.dataset.operatingDay));
+    if (!operatingDays.length) {
+      operatingDays = [0, 1, 2, 3, 4, 5];
+      $$('[data-operating-day]').forEach((input) => { input.checked = operatingDays.includes(Number(input.dataset.operatingDay)); });
+    }
+    const weeks = 6;
+    $("#cycleWeeks").value = String(weeks);
+    $("#scaleTemplate").value = "5x2";
+    const phaseLimit = Number($("#scalePhase").value) || 42;
+    const policy = $("#scalePolicy").value;
+    const defaultDailyLimit = phaseLimit === 40 ? 8 : 8.4;
+    const dayLimits = DAYS.map((_, day) => {
+      const entered = number($('[data-operating-hours="' + day + '"]').value);
+      return entered != null && entered > 0 ? Math.min(defaultDailyLimit, entered) : defaultDailyLimit;
+    });
+    const dayStarts = Math.min(5, operatingDays.length);
+    const rotations = Math.max(1, operatingDays.length - dayStarts + 1);
+    const filterTeam = $("#scaleTeamFilter").value || "all";
+    const highIncomeLimit = 8475.55 * 2.5;
+    participants.forEach((person, personIndex) => {
+      const team = person.team || person.role || "Sem equipe";
+      if (filterTeam !== "all" && team !== filterTeam) return;
+      const weeklyMinutes = employeeWeekMinutes(person);
+      const existingHours = employeeWeeklyHours(person, weeklyMinutes);
+      const declared = number(person.monthlyCompensation);
+      const remuneration = declared != null && declared > 0 ? declared : (number(person.salary) || 0) + (number(person.averageOvertime) || 0);
+      const special = person.currentScale === "12x36" || person.rotatingShift === "Sim" ||
+        (person.higherEducation === "Sim" && remuneration >= highIncomeLimit);
+      const contractHours = number(person.contractualWeeklyHours);
+      const requestedHours = policy === "phase" ? phaseLimit : policy === "contract" ? (contractHours || existingHours) : existingHours;
+      const targetHours = Math.min(phaseLimit, Math.max(0, requestedHours));
+      const firstCurrentShift = (person.currentShifts || []).find((shift) => shift && shift.start) || {};
+      const defaultStart = person.proposedStart || $("#proposalStart").value || firstCurrentShift.start || person.currentStart || $("#openingTime").value || "07:30";
+      const defaultBreak = $("#proposalBreakMinutes").value || person.proposedBreakMinutes || "90";
+      const defaultBreakStart = $("#proposalBreakStart").value || person.proposedBreakStart || "";
+      person.proposedWeeks = Array.from({ length: weeks }, (_, week) => {
+        if (special) {
+          if (person.currentScale === "12x36" && person.currentDays.length === 4) {
+            const base = person.currentDays.slice().sort((a, b) => a - b);
+            return week % 2 === 0 ? base : DAYS.map((_, day) => day).filter((day) => !base.includes(day));
+          }
+          return person.currentDays.length ? person.currentDays.slice() : operatingDays.slice(0, dayStarts);
+        }
+        const startIndex = (personIndex + week) % rotations;
+        return operatingDays.slice(startIndex, startIndex + dayStarts);
+      });
+      person.proposedWeekShifts = Array.from({ length: weeks }, (_, week) => {
+        const workedDays = person.proposedWeeks[week];
+        const isSpecial = special;
+        const hoursByDay = new Map();
+        if (isSpecial) {
+          workedDays.forEach((day) => {
+            const explicit = weeklyMinutes[day];
+            const currentShift = person.currentShifts && person.currentShifts[day] || {};
+            const duration = explicit != null ? explicit / 60 : netMinutes(effectiveSchedule(person, "current", day));
+            const fallback = person.currentScale === "12x36" ? 12 : Number(person.hoursPerDay || 7) + Number(person.minutesPerDay || 20) / 60;
+            hoursByDay.set(day, duration != null && duration > 0 ? duration : fallback);
+          });
+        } else {
+          let remaining = Math.min(targetHours, workedDays.reduce((sum, day) => sum + dayLimits[day], 0));
+          let availableDays = workedDays.slice();
+          while (remaining > 0.001 && availableDays.length) {
+            const share = remaining / availableDays.length;
+            let allocated = 0;
+            availableDays.forEach((day) => {
+              const prior = hoursByDay.get(day) || 0;
+              const added = Math.min(Math.max(0, dayLimits[day] - prior), share);
+              hoursByDay.set(day, prior + added);
+              allocated += added;
+            });
+            remaining -= allocated;
+            availableDays = availableDays.filter((day) => (hoursByDay.get(day) || 0) < dayLimits[day] - 0.001);
+            if (allocated <= 0.001) break;
+          }
+        }
+        return DAYS.map((_, day) => {
+          if (!workedDays.includes(day)) return { hours: "", start: "", end: "", breakMinutes: String(defaultBreak), breakStart: defaultBreakStart };
+          const hours = hoursByDay.get(day) || 0;
+          const currentShift = person.currentShifts && person.currentShifts[day] || {};
+          const start = isSpecial ? (currentShift.start || person.currentStart || defaultStart) : defaultStart;
+          const breakMinutes = isSpecial && currentShift.breakMinutes !== "" && currentShift.breakMinutes != null
+            ? String(currentShift.breakMinutes) : String(defaultBreak);
+          const breakValue = Math.max(0, Number(breakMinutes) || 0);
+          const startMinute = parseTime(start);
+          const end = startMinute == null ? (isSpecial ? currentShift.end || person.currentEnd || "" : "") : timeLabel(startMinute + Math.round(hours * 60) + breakValue);
+          const breakStart = (isSpecial && (currentShift.breakStart || person.currentBreakStart)) || defaultBreakStart ||
+            (startMinute == null ? "" : timeLabel(startMinute + Math.round(hours * 30)));
+          return { hours: String(Math.round(hours * 100) / 100), start, end, breakMinutes, breakStart };
+        });
+      });
+      person.proposalInitialized = true;
+      person.proposalMode = "suggested";
+    });
+    activeScaleWeek = 0;
+    renderParticipants();
+    setMessage("modelMessage", "Sugestão criada para " + weeks + " semanas. Revise os horários e as condições aplicáveis antes de exportar.", "success");
     markStale();
   }
 
@@ -860,20 +1193,26 @@
     return end - start;
   }
 
-  function effectiveSchedule(person, type, day) {
+  function effectiveSchedule(person, type, day, week) {
     const proposed = type === "proposed";
     const shift = !proposed && Number.isInteger(day) ? (person.currentShifts || [])[day] || {} : {};
-    const start = proposed ? (person.proposedStart || $("#proposalStart").value) : (shift.start || person.currentStart);
-    const end = proposed ? (person.proposedEnd || $("#proposalEnd").value) : (shift.end || person.currentEnd);
+    const proposedCell = proposed && Number.isInteger(day) ? proposalShiftCell(person, Number.isInteger(week) ? week : 0, day) : {};
+    const start = proposed ? (proposedCell.start || person.proposedStart || $("#proposalStart").value) : (shift.start || person.currentStart);
+    let end = proposed ? (proposedCell.end || person.proposedEnd || $("#proposalEnd").value) : (shift.end || person.currentEnd);
     const breakText = proposed
-      ? (person.proposedBreakMinutes !== "" ? person.proposedBreakMinutes : $("#proposalBreakMinutes").value)
+      ? (proposedCell.breakMinutes !== "" ? proposedCell.breakMinutes : person.proposedBreakMinutes !== "" ? person.proposedBreakMinutes : $("#proposalBreakMinutes").value)
       : (shift.breakMinutes !== "" && shift.breakMinutes != null ? shift.breakMinutes : person.breakMinutes || person.currentBreakMinutes || "0");
     const breakMinutes = number(breakText);
     const breakStart = proposed
-      ? (person.proposedBreakStart || $("#proposalBreakStart").value)
+      ? (proposedCell.breakStart || person.proposedBreakStart || $("#proposalBreakStart").value)
       : (shift.breakStart || person.currentBreakStart);
     const startMinute = parseTime(start);
     let endMinute = parseTime(end);
+    const workHours = proposed ? number(proposedCell.hours) : null;
+    if (proposed && startMinute != null && endMinute == null && workHours != null) {
+      endMinute = startMinute + workHours * 60 + (breakMinutes || 0);
+      end = timeLabel(endMinute);
+    }
     if (startMinute != null && endMinute != null && endMinute <= startMinute) endMinute += 1440;
     let breakStartMinute = parseTime(breakStart);
     if (breakStartMinute != null && startMinute != null && endMinute != null &&
@@ -944,7 +1283,8 @@
           : (person.proposedWeeks[shiftWeek] || []).includes(shiftDay);
         if (!works) return false;
 
-        const schedule = type === "current" ? effectiveSchedule(person, "current", shiftDay) : scheduleById.get(person.id);
+        const schedule = type === "current" ? effectiveSchedule(person, "current", shiftDay) :
+          scheduleById.get(person.id) && scheduleById.get(person.id)[shiftWeek] && scheduleById.get(person.id)[shiftWeek][shiftDay];
         if (!schedule || schedule.startMinute == null || schedule.endMinute == null) return false;
 
         const shiftStart = schedule.startMinute + offset * 1440;
@@ -999,6 +1339,13 @@
       if (person.currentScale === "12x36") return total / Math.max(1, person.currentDays.length) * 3.5 / 60;
       return total / 60;
     }
+    if (person.proposedWeekShifts) {
+      let totalMinutes = 0;
+      for (let week = 0; week < weeks; week += 1) {
+        (person.proposedWeeks[week] || []).forEach((day) => { totalMinutes += proposedCellHours(person, week, day) * 60; });
+      }
+      return totalMinutes / 60 / weeks;
+    }
     const minutes = netMinutes(schedules.get(person.id));
     if (minutes == null) return null;
     let days = 0;
@@ -1052,7 +1399,6 @@
       }
       const currentByDay = person.currentDays.map((day) => ({ day, schedule: effectiveSchedule(person, "current", day) }));
       const current = currentByDay.length ? currentByDay[0].schedule : effectiveSchedule(person, "current");
-      const proposed = effectiveSchedule(person, "proposed");
       const currentHasAnyTime = currentByDay.some(({ schedule }) => schedule.start || schedule.end);
       if (!currentHasAnyTime && currentByDay.length) {
         missingCurrent.push(code);
@@ -1062,10 +1408,20 @@
           else validateSchedule(schedule, code + " · " + DAYS[day] + " · escala atual", errors);
         });
       }
-      if (!proposed.start && !proposed.end) missingProposalHours.push(code);
-      else validateSchedule(proposed, code + " · proposta", errors);
       currentSchedules.set(person.id, current);
-      proposedSchedules.set(person.id, proposed);
+      const proposedWeekSchedules = Array.from({ length: weeks || 1 }, (_, week) => DAYS.map((_, day) =>
+        effectiveSchedule(person, "proposed", day, week)));
+      proposedSchedules.set(person.id, proposedWeekSchedules);
+      person.proposedWeeks.forEach((days, week) => days.forEach((day) => {
+        const schedule = proposedWeekSchedules[week] && proposedWeekSchedules[week][day];
+        if (!schedule || schedule.startMinute == null || schedule.endMinute == null) {
+          missingProposalHours.push(code + " · " + DAYS[day]);
+        } else {
+          validateSchedule(schedule, code + " · " + DAYS[day] + " · proposta, semana " + (week + 1), errors);
+        }
+      }));
+      const proposed = proposedWeekSchedules[0] && proposedWeekSchedules[0].find((schedule, day) =>
+        (person.proposedWeeks[0] || []).includes(day)) || effectiveSchedule(person, "proposed");
 
       if (model === "5x2") person.proposedWeeks.forEach((days, week) => {
         if (days.length !== 5) warnings.push(code + " · semana " + (week + 1) +
@@ -1085,9 +1441,9 @@
     if (incompleteCurrent.length) errors.push("Há " + incompleteCurrent.length + " dia(s) sem horário atual (" +
       shortList(incompleteCurrent) + "). Complete a tabela de horários atuais na aba Escala.");
     if (missingProposalDays.length) errors.push("A grade proposta está sem dias de trabalho em " + missingProposalDays.length +
-      " empregado(s) (" + shortList(missingProposalDays) + "). Aplique um modelo ou marque os dias na aba Escala.");
+      " empregado(s) (" + shortList(missingProposalDays) + "). Use Sugerir escala ou marque os dias de trabalho na aba Escala.");
     if (missingProposalHours.length) errors.push("Horários da nova escala ausentes em " + missingProposalHours.length +
-      " empregado(s) (" + shortList(missingProposalHours) + "). Informe entrada e saída padrão na aba Escala.");
+      " dia(s) (" + shortList(missingProposalHours) + "). Informe entrada e saída nos dias de trabalho da grade.");
 
     const referenceHours = number($("#referenceHours").value);
     if (referenceHours != null && referenceHours <= 0) errors.push("A jornada semanal de referência precisa ser maior que zero.");
@@ -1125,9 +1481,9 @@
     const rows = participants.map((person) => {
       const current = weeklyHours(person, "current", config.currentSchedules, config.weeks);
       const proposed = weeklyHours(person, "proposed", config.proposedSchedules, config.weeks);
-      const proposedSchedule = config.proposedSchedules.get(person.id);
       const currentDaily = person.currentDays.length ? current / person.currentDays.length : null;
       const averageDays = person.proposedWeeks.reduce((sum, days) => sum + days.length, 0) / config.weeks;
+      const proposedDaily = averageDays ? proposed / averageDays : null;
       const currentRest = DAYS.filter((_, day) => !person.currentDays.includes(day)).join(", ");
       const proposedRest = DAYS.filter((_, day) => !(person.proposedWeeks[0] || []).includes(day)).join(", ");
       const delta = proposed - current;
@@ -1137,7 +1493,7 @@
         formatNumber(currentDaily) +
         " h</td><td>" + formatNumber(current) + " h</td><td>" + formatNumber(averageDays) +
         "</td><td>" + (proposedRest || "—") + "</td><td>" +
-        formatNumber((proposedSchedule.endMinute - proposedSchedule.startMinute - proposedSchedule.breakMinutes) / 60) +
+        formatNumber(proposedDaily) +
         " h</td><td>" + formatNumber(proposed) + " h</td><td class=\"" +
         (delta > 0 ? "delta-up" : delta < 0 ? "delta-down" : "") + "\">" +
         (delta > 0 ? "+" : "") + formatNumber(delta) + " h</td></tr>";
@@ -1642,7 +1998,7 @@
   function exportCsv() {
     const active = currentCompany();
     if (active) active.workspace = captureWorkspace();
-    const headers = ["Empresa", "CNPJ", "Atividade", "Data da virada", "Prevê 12x36", "Compensa repousos", "Divisor", "Compensa jornada até 10h", "Adicional extra (%)", "Matrícula", "Empregado", "Cargo ou equipe", "Forma de pagamento", "Salário mensal (R$)", "Jornada semanal contratual (h)", "Dias trabalhados por semana", "Horas por dia", "Minutos por dia", "Escala atual", "Turno ininterrupto de revezamento", "Intervalo (min)", "Revezamento quinzenal de domingo", "Diploma de nível superior", "Remuneração mensal total (R$)", "Média mensal de HE e variáveis (R$)", "Contrato com o poder público", "Semana atual (minutos JSON)", "Horários atuais por dia (JSON)", "Admissão", "Dias atuais", "Entrada atual", "Saída atual", "Intervalo atual (min)", "Início intervalo atual", "Dias propostos por semana", "Entrada proposta", "Saída proposta", "Intervalo proposto (min)", "Início intervalo proposto", "Ciclo (semanas)", "Modelo", "Abertura operação", "Fechamento operação", "Dias de operação", "Meta geral", "Jornada semanal referência"];
+    const headers = ["Empresa", "CNPJ", "Atividade", "Data da virada", "Prevê 12x36", "Compensa repousos", "Divisor", "Compensa jornada até 10h", "Adicional extra (%)", "Matrícula", "Empregado", "Cargo ou equipe", "Forma de pagamento", "Salário mensal (R$)", "Jornada semanal contratual (h)", "Dias trabalhados por semana", "Horas por dia", "Minutos por dia", "Escala atual", "Turno ininterrupto de revezamento", "Intervalo (min)", "Revezamento quinzenal de domingo", "Diploma de nível superior", "Remuneração mensal total (R$)", "Média mensal de HE e variáveis (R$)", "Contrato com o poder público", "Semana atual (minutos JSON)", "Horários atuais por dia (JSON)", "Admissão", "Dias atuais", "Entrada atual", "Saída atual", "Intervalo atual (min)", "Início intervalo atual", "Dias propostos por semana", "Horários propostos por semana (JSON)", "Entrada proposta", "Saída proposta", "Intervalo proposto (min)", "Início intervalo proposto", "Ciclo (semanas)", "Modelo", "Abertura operação", "Fechamento operação", "Dias de operação", "Horas de operação por dia (JSON)", "Meta geral", "Jornada semanal referência", "Fase da escala", "Regra da sugestão"];
     const rows = [headers];
     const dayNames = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"];
     companies.forEach((company) => {
@@ -1652,7 +2008,8 @@
       const common = [company.name, company.cnpj, company.activity, company.changeDate, company.has12x36,
         company.restCompensation, company.divisor, company.extendedDays, company.overtimePremium];
       const operation = [fields.openingTime, fields.closingTime,
-        (workspace.operatingDays || []).map((day) => dayNames[day]).join(", "), fields.minimumCoverage, fields.referenceHours];
+        (workspace.operatingDays || []).map((day) => dayNames[day]).join(", "), JSON.stringify(DAYS.map((_, day) => fields["operatingHours" + day] || "")),
+        fields.minimumCoverage, fields.referenceHours, fields.scalePhase, fields.scalePolicy];
       const addPersonRow = (person) => rows.push(common.concat([
         person.code, person.name, person.role || person.team, person.payBasis, person.salary, person.contractualWeeklyHours,
         person.workDaysPerWeek, person.hoursPerDay, person.minutesPerDay, person.currentScale, person.rotatingShift, person.breakMinutes,
@@ -1661,10 +2018,11 @@
         (person.currentDays || []).map((day) => dayNames[day]).join(", "), person.currentStart, person.currentEnd,
         person.currentBreakMinutes, person.currentBreakStart,
         (person.proposedWeeks || []).map((week) => week.map((day) => dayNames[day]).join(",")).join(" | "),
+        JSON.stringify(person.proposedWeekShifts || []),
         person.proposedStart, person.proposedEnd, person.proposedBreakMinutes, person.proposedBreakStart,
         fields.cycleWeeks, fields.scaleTemplate].concat(operation)));
       if (people.length) people.forEach(addPersonRow);
-      else rows.push(common.concat(Array(30).fill(""), [fields.cycleWeeks, fields.scaleTemplate], operation));
+      else rows.push(common.concat(Array(headers.length - common.length - operation.length - 2).fill(""), [fields.cycleWeeks, fields.scaleTemplate], operation));
     });
     const csv = "\uFEFF" + rows.map((row) => row.map(csvCell).join(";")).join("\r\n");
     downloadFile("gcont-empresas-e-escalas.csv", csv, "text/csv;charset=utf-8");
@@ -1710,8 +2068,8 @@
     try {
       const workspaces = new Map(companies.map((company) => [company.id, savedWorkspace(company)]));
       const companyHeaders = ["Empresa", "CNPJ", "Atividade", "Data da virada", "Prevê 12x36?", "Compensa repousos?", "Divisor", "Autoriza jornada estendida?", "Adicional de hora extra (%)", "Empresa ativa"];
-      const operationHeaders = ["Empresa", "CNPJ", "Dias de funcionamento", "Abertura", "Fechamento", "Meta padrão", "Jornada semanal referência", "Ciclo da escala (semanas)", "Modelo de escala", "Entrada padrão", "Saída padrão", "Intervalo padrão (min)", "Início padrão do intervalo", "Defasagem inicial (dias)", "Deslocamento semanal (dias)"];
-      const employeeHeaders = ["Empresa", "CNPJ", "Matrícula", "Nome", "Cargo ou equipe", "Forma de pagamento", "Salário mensal (R$)", "Jornada semanal contratual (h)", "Dias trabalhados por semana", "Horas por dia", "Minutos por dia", "Escala atual", "Turno ininterrupto de revezamento", "Intervalo (min)", "Revezamento quinzenal de domingo", "Diploma de nível superior", "Remuneração mensal total (R$)", "Média mensal de HE e outras variáveis (R$)", "Contrato com o poder público", "Semana atual (minutos JSON)", "Horários atuais por dia (JSON)", "Semanas propostas (JSON)", "Data de admissão", "Código", "Equipe / turno", "Salário base", "Dias atuais", "Entrada atual", "Saída atual", "Intervalo atual (min)", "Início intervalo atual", "Entrada proposta", "Saída proposta", "Intervalo proposto (min)", "Início intervalo proposto"];
+      const operationHeaders = ["Empresa", "CNPJ", "Dias de funcionamento", "Horas de funcionamento por dia (JSON)", "Abertura", "Fechamento", "Meta padrão", "Jornada semanal referência", "Ciclo da escala (semanas)", "Fase da escala", "Regra da sugestão", "Modelo de escala", "Entrada padrão", "Saída padrão", "Intervalo padrão (min)", "Início padrão do intervalo", "Defasagem inicial (dias)", "Deslocamento semanal (dias)"];
+      const employeeHeaders = ["Empresa", "CNPJ", "Matrícula", "Nome", "Cargo ou equipe", "Forma de pagamento", "Salário mensal (R$)", "Jornada semanal contratual (h)", "Dias trabalhados por semana", "Horas por dia", "Minutos por dia", "Escala atual", "Turno ininterrupto de revezamento", "Intervalo (min)", "Revezamento quinzenal de domingo", "Diploma de nível superior", "Remuneração mensal total (R$)", "Média mensal de HE e outras variáveis (R$)", "Contrato com o poder público", "Semana atual (minutos JSON)", "Horários atuais por dia (JSON)", "Semanas propostas (JSON)", "Horários propostos por semana (JSON)", "Data de admissão", "Código", "Equipe / turno", "Salário base", "Dias atuais", "Entrada atual", "Saída atual", "Intervalo atual (min)", "Início intervalo atual", "Entrada proposta", "Saída proposta", "Intervalo proposto (min)", "Início intervalo proposto"];
       const companyRows = [];
       const operationRows = [];
       const employeeRows = [];
@@ -1727,13 +2085,17 @@
         });
         operationRows.push({
           "Empresa": company.name, "CNPJ": cnpj, "Dias de funcionamento": JSON.stringify(workspace.operatingDays || []),
+          "Horas de funcionamento por dia (JSON)": JSON.stringify(DAYS.map((_, day) => fields["operatingHours" + day] || "")),
           "Abertura": fields.openingTime || "", "Fechamento": fields.closingTime || "", "Meta padrão": fields.minimumCoverage || "",
           "Jornada semanal referência": fields.referenceHours || "", "Ciclo da escala (semanas)": fields.cycleWeeks || "",
+          "Fase da escala": fields.scalePhase || "42", "Regra da sugestão": fields.scalePolicy || "hours",
           "Modelo de escala": fields.scaleTemplate || "", "Entrada padrão": fields.proposalStart || "", "Saída padrão": fields.proposalEnd || "",
           "Intervalo padrão (min)": fields.proposalBreakMinutes || "", "Início padrão do intervalo": fields.proposalBreakStart || "",
           "Defasagem inicial (dias)": fields.participantOffset || "", "Deslocamento semanal (dias)": fields.weeklyRotation || ""
         });
         (workspace.participants || []).forEach((person) => employeeRows.push({
+          "Proposta inicializada": person.proposalInitialized ? "Sim" : "Não",
+          "Modo da proposta": person.proposalMode || "current",
           "Empresa": company.name, "CNPJ": cnpj, "Matrícula": person.code || "", "Nome": person.name || "",
           "Cargo ou equipe": person.role || person.team || "", "Forma de pagamento": person.payBasis || "Mensalista",
           "Salário mensal (R$)": person.salary || "", "Jornada semanal contratual (h)": person.contractualWeeklyHours || "44",
@@ -1743,6 +2105,7 @@
           "Remuneração mensal total (R$)": person.monthlyCompensation || "", "Média mensal de HE e outras variáveis (R$)": person.averageOvertime || "",
           "Contrato com o poder público": person.publicContract || "Não", "Semana atual (minutos JSON)": JSON.stringify(person.currentWeekMinutes || []),
           "Horários atuais por dia (JSON)": JSON.stringify(person.currentShifts || []), "Semanas propostas (JSON)": JSON.stringify(person.proposedWeeks || []),
+          "Horários propostos por semana (JSON)": JSON.stringify(person.proposedWeekShifts || []),
           "Data de admissão": person.admissionDate || "", "Código": person.code || "", "Equipe / turno": person.team || "",
           "Salário base": person.salary || "", "Dias atuais": JSON.stringify(person.currentDays || []), "Entrada atual": person.currentStart || "",
           "Saída atual": person.currentEnd || "", "Intervalo atual (min)": person.currentBreakMinutes || "", "Início intervalo atual": person.currentBreakStart || "",
@@ -1753,6 +2116,8 @@
       const book = window.XLSX.utils.book_new();
       addWorkbookSheet(book, "Empresas", companyRows, companyHeaders);
       addWorkbookSheet(book, "Operação", operationRows, operationHeaders);
+      employeeHeaders.push("Proposta inicializada");
+      employeeHeaders.push("Modo da proposta");
       addWorkbookSheet(book, "Empregados", employeeRows, employeeHeaders);
       window.XLSX.writeFile(book, "gcont-empresas-empregados-escalas.xlsx", { compression: true });
       setMessage("documentMessage", "Arquivo Excel gerado com empresas, operação e empregados.", "success");
@@ -1919,6 +2284,7 @@
     const jornadaDailyMatch = /[×x]\s*(\d{1,2})\s*h(?:\s*(\d{1,2}))?/i.exec(jornadaText);
     const jornadaTotalMatch = /^(\d{1,3})\s*h\s*(\d{2})$/i.exec(jornadaText);
     const rawMinutes = workbookArray(workbookValue(row, ["Semana atual (minutos JSON)"]));
+    const rawProposalShifts = workbookArray(workbookValue(row, ["Horários propostos por semana (JSON)"]));
     let currentWeekMinutes = DAYS.map((_, day) => {
       if (rawMinutes[day] != null && rawMinutes[day] !== "") {
         const value = Number(rawMinutes[day]);
@@ -1996,6 +2362,15 @@
       currentDays, currentWeekMinutes, currentShifts,
       currentStart: legacyStart, currentEnd: legacyEnd, currentBreakMinutes: legacyBreak || "0", currentBreakStart: legacyBreakStart,
       proposedWeeks: workbookWeeks(workbookValue(row, ["Semanas propostas (JSON)", "Dias propostos por semana", "Dias propostos"]), weeks),
+      proposalInitialized: normalizedHeader(workbookValue(row, ["Proposta inicializada"])) === "sim",
+      proposalMode: ["current", "suggested", "custom"].includes(normalizedHeader(workbookValue(row, ["Modo da proposta"])))
+        ? normalizedHeader(workbookValue(row, ["Modo da proposta"])) : "",
+      proposedWeekShifts: Array.from({ length: weeks }, (_, week) => DAYS.map((_, day) => {
+        const shift = rawProposalShifts[week] && rawProposalShifts[week][day] && typeof rawProposalShifts[week][day] === "object"
+          ? rawProposalShifts[week][day] : {};
+        return { hours: shift.hours == null ? "" : String(shift.hours), start: workbookTime(shift.start), end: workbookTime(shift.end),
+          breakMinutes: shift.breakMinutes == null ? "90" : String(workbookMinutes(shift.breakMinutes)), breakStart: workbookTime(shift.breakStart) };
+      })),
       proposedStart: workbookTime(workbookValue(row, ["Entrada proposta"])), proposedEnd: workbookTime(workbookValue(row, ["Saída proposta"])),
       proposedBreakMinutes: workbookNumber(workbookValue(row, ["Intervalo proposto (min)", "Intervalo proposto (minutos)"])),
       proposedBreakStart: workbookTime(workbookValue(row, ["Início intervalo proposto", "Início do intervalo proposto"]))
@@ -2159,7 +2534,7 @@
     const company = currentCompany();
     if (!company || !pdfImportRows.length) return;
     participants = readPeople();
-    const weeks = cycleCount() || 1;
+    const weeks = cycleCount() || 6;
     const existingCodes = new Set(participants.map((person) => normalizedHeader(person.code)));
     let added = 0;
     pdfImportRows.forEach((row) => {
@@ -2182,7 +2557,9 @@
         breakMinutes: row.breakMinutes || "", rotatingShift: "Não", sundayRotation: "Não", higherEducation: "Não", monthlyCompensation: "", averageOvertime: "", publicContract: "Não",
         currentDays: row.days.slice(), currentWeekMinutes: DAYS.map((_, day) => row.days.includes(day) && span != null ? dailyMinutes : null), currentShifts,
         currentStart: row.start, currentEnd: row.end, currentBreakMinutes: row.breakMinutes || "0", currentBreakStart: row.breakStart || "",
-        proposedWeeks: Array.from({ length: weeks }, () => []), proposedStart: "", proposedEnd: "", proposedBreakMinutes: "", proposedBreakStart: ""
+        proposedWeeks: Array.from({ length: weeks }, () => []),
+        proposedWeekShifts: Array.from({ length: weeks }, () => DAYS.map(() => ({ hours: "", start: "", end: "", breakMinutes: "90", breakStart: "" }))),
+        proposedStart: "", proposedEnd: "", proposedBreakMinutes: "", proposedBreakStart: ""
       });
       added += 1;
     });
@@ -2252,21 +2629,25 @@
           fields.closingTime = workbookTime(workbookValue(row, ["Fechamento"]));
           fields.minimumCoverage = workbookNumber(workbookValue(row, ["Meta padrão", "Meta padrão de cobertura"]));
           fields.referenceHours = workbookNumber(workbookValue(row, ["Jornada semanal referência", "Jornada semanal de referência"]));
-          fields.cycleWeeks = workbookNumber(workbookValue(row, ["Ciclo da escala (semanas)", "Ciclo (semanas)"]));
+          fields.cycleWeeks = workbookNumber(workbookValue(row, ["Ciclo da escala (semanas)", "Ciclo (semanas)"])) || "6";
+          fields.scalePhase = workbookNumber(workbookValue(row, ["Fase da escala"])) || "42";
+          fields.scalePolicy = workbookText(workbookValue(row, ["Regra da sugestão"])) || "hours";
           fields.scaleTemplate = workbookText(workbookValue(row, ["Modelo de escala", "Modelo"]));
           fields.proposalStart = workbookTime(workbookValue(row, ["Entrada padrão"]));
           fields.proposalEnd = workbookTime(workbookValue(row, ["Saída padrão"]));
           fields.proposalBreakMinutes = workbookNumber(workbookValue(row, ["Intervalo padrão (min)", "Intervalo padrão (minutos)"]));
           fields.proposalBreakStart = workbookTime(workbookValue(row, ["Início padrão do intervalo"]));
           fields.participantOffset = workbookNumber(workbookValue(row, ["Defasagem inicial (dias)"]));
-          fields.weeklyRotation = workbookNumber(workbookValue(row, ["Deslocamento semanal (dias)"]));
+          fields.weeklyRotation = workbookNumber(workbookValue(row, ["Deslocamento semanal (dias)"])) || "1";
           company.workspace.operatingDays = workbookDays(workbookValue(row, ["Dias de funcionamento", "Dias da operação"]));
+          const operatingHours = workbookArray(workbookValue(row, ["Horas de funcionamento por dia (JSON)"]));
+          DAYS.forEach((_, day) => { fields["operatingHours" + day] = operatingHours[day] == null ? "" : String(operatingHours[day]); });
         });
         const employeeSheet = findSheet("Empregados");
         (employeeSheet ? employeeSheet.rows : []).forEach((row, index) => {
           const company = matchCompany(row);
           if (!company) return;
-          const weeks = Number(company.workspace.fields.cycleWeeks) || 1;
+          const weeks = Number(company.workspace.fields.cycleWeeks) || 6;
           company.workspace.participants.push(workbookEmployee(row,
             "imported-person-" + (company.workspace.participants.length + 1) + "-" + index, weeks));
         });
@@ -2295,7 +2676,7 @@
         throw new Error("A planilha identifica outra empresa. Ative a empresa correspondente ou importe um arquivo completo exportado pelo sistema.");
       }
       participants = readPeople();
-      const weeks = cycleCount() || 1;
+      const weeks = cycleCount() || 6;
       let importedCount = 0;
       employeeSheet.rows.forEach((row) => {
         const name = workbookText(workbookValue(row, ["Nome", "Nome completo", "Empregado"]));
@@ -2456,6 +2837,88 @@
     }
   }
 
+  function exportScaleXlsx() {
+    if (!window.XLSX) {
+      setMessage("documentMessage", "A biblioteca de planilhas não foi carregada. Atualize a página e tente novamente.", "error");
+      return;
+    }
+    const company = currentCompany();
+    if (!company) return setMessage("documentMessage", "Cadastre e ative uma empresa antes de exportar a escala.", "error");
+    participants = readPeople();
+    const weeks = cycleCount() || 6;
+    const headers = ["Empresa", "CNPJ", "Semana", "Matrícula", "Empregado", "Equipe", ...DAYS.flatMap((day) =>
+      [day + " · situação", day + " · horas", day + " · entrada", day + " · saída", day + " · intervalo (min)"]), "Total semanal (h)"];
+    const rows = participants.flatMap((person) => Array.from({ length: weeks }, (_, week) => {
+      const days = person.proposedWeeks[week] || [];
+      const cells = DAYS.flatMap((_, day) => {
+        if (!days.includes(day)) return ["Folga", "", "", "", ""];
+        const cell = proposalShiftCell(person, week, day);
+        return ["Trabalho", proposedCellHours(person, week, day), cell.start, cell.end, cell.breakMinutes];
+      });
+      const total = days.reduce((sum, day) => sum + proposedCellHours(person, week, day), 0);
+      return [company.name, company.cnpj || "", "Semana " + (week + 1), person.code || "", person.name || "", person.team || person.role || "", ...cells, total];
+    }));
+    const book = window.XLSX.utils.book_new();
+    const sheet = window.XLSX.utils.aoa_to_sheet([headers, ...rows]);
+    sheet["!cols"] = headers.map((header) => ({ wch: Math.max(12, Math.min(25, header.length + 2)) }));
+    window.XLSX.utils.book_append_sheet(book, sheet, "Escala");
+    window.XLSX.writeFile(book, "gcont-escala-sugerida.xlsx", { compression: true });
+    setMessage("documentMessage", "Escala exportada para Excel.", "success");
+  }
+
+  function exportScalePdf() {
+    const company = currentCompany();
+    if (!company) return setMessage("documentMessage", "Cadastre e ative uma empresa antes de exportar a escala.", "error");
+    if (!window.jspdf || !window.jspdf.jsPDF) {
+      setMessage("documentMessage", "A biblioteca de PDF não foi carregada. Atualize a página e tente novamente.", "error");
+      return;
+    }
+    try {
+      participants = readPeople();
+      const weeks = cycleCount() || 6;
+      const doc = new window.jspdf.jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
+      if (typeof doc.autoTable !== "function") throw new Error("O gerador das tabelas do PDF não foi carregado.");
+      const width = doc.internal.pageSize.getWidth();
+      doc.setFillColor(17, 17, 16);
+      doc.rect(0, 0, width, 23, "F");
+      doc.setTextColor(250, 211, 43);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(15);
+      doc.text("GCONT | ESCALA SUGERIDA", 14, 11);
+      doc.setTextColor(255, 255, 255);
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(8);
+      doc.text(company.name + " · " + (company.cnpj || "CNPJ não informado") + " · Fase " + ($( "#scalePhase").value === "40" ? "2 (40h)" : "1 (42h)"), 14, 18);
+      const rows = participants.flatMap((person) => Array.from({ length: weeks }, (_, week) => {
+        const days = person.proposedWeeks[week] || [];
+        const cells = DAYS.map((_, day) => {
+          if (!days.includes(day)) return "Folga";
+          const cell = proposalShiftCell(person, week, day);
+          const interval = Number(cell.breakMinutes) > 0 ? "Int. " + durationLabel(Number(cell.breakMinutes)) : "Sem intervalo";
+          return "Trabalho · " + formatNumber(proposedCellHours(person, week, day)) + "h\n" +
+            (cell.start || "—") + "–" + (cell.end || "—") + "\n" + interval;
+        });
+        const total = days.reduce((sum, day) => sum + proposedCellHours(person, week, day), 0);
+        return [(person.name || person.code || "Empregado") + "\n" + (person.code || ""), "S" + (week + 1), ...cells, formatNumber(total) + "h"];
+      }));
+      doc.autoTable({
+        startY: 28,
+        head: [["Empregado", "Semana", ...DAYS, "Total"]],
+        body: rows.length ? rows : [["Nenhum empregado", "—", ...DAYS.map(() => "—"), "—"]],
+        theme: "grid", margin: { left: 12, right: 12 },
+        styles: { font: "helvetica", fontSize: 6, cellPadding: 1.7, overflow: "linebreak", valign: "middle" },
+        headStyles: { fillColor: [17, 17, 16], textColor: [250, 211, 43], fontStyle: "bold" },
+        alternateRowStyles: { fillColor: [248, 248, 244] },
+        columnStyles: { 0: { cellWidth: 35 }, 1: { cellWidth: 10 }, 2: { cellWidth: 30 }, 3: { cellWidth: 30 }, 4: { cellWidth: 30 }, 5: { cellWidth: 30 }, 6: { cellWidth: 30 }, 7: { cellWidth: 30 }, 8: { cellWidth: 30 }, 9: { cellWidth: 13 } }
+      });
+      const slug = normalizedHeader(company.name).replace(/\s+/g, "-").slice(0, 40) || "empresa";
+      doc.save("gcont-escala-" + slug + ".pdf");
+      setMessage("documentMessage", "Escala exportada para PDF.", "success");
+    } catch (error) {
+      setMessage("documentMessage", "Não foi possível exportar a escala: " + (error.message || "erro inesperado"), "error");
+    }
+  }
+
   function exportJson() {
     const active = currentCompany();
     if (active) active.workspace = captureWorkspace();
@@ -2466,10 +2929,12 @@
 
   function sanitizeWorkspace(source) {
     const data = source && typeof source === "object" ? source : {};
-    const allowedFields = ["openingTime", "closingTime", "minimumCoverage", "referenceHours", "cycleWeeks",
-      "scaleTemplate", "proposalStart", "proposalEnd", "proposalBreakMinutes", "proposalBreakStart", "participantOffset", "weeklyRotation"];
+    const allowedFields = ["openingTime", "closingTime", "minimumCoverage", "referenceHours", "cycleWeeks", "scaleTeamFilter", "scalePolicy", "scalePhase",
+      "scaleTemplate", "proposalStart", "proposalEnd", "proposalBreakMinutes", "proposalBreakStart", "participantOffset", "weeklyRotation"]
+      .concat(DAYS.map((_, day) => "operatingHours" + day));
+    const defaults = emptyWorkspace().fields;
     const fields = {};
-    allowedFields.forEach((id) => { fields[id] = String((data.fields || {})[id] || ""); });
+    allowedFields.forEach((id) => { fields[id] = String((data.fields || {})[id] == null ? defaults[id] || "" : data.fields[id]); });
     const participantsData = Array.isArray(data.participants) ? data.participants : [];
     return {
       fields,
@@ -2501,6 +2966,13 @@
           currentShifts, currentStart: String(person.currentStart || ""), currentEnd: String(person.currentEnd || ""),
           currentBreakMinutes: String(person.currentBreakMinutes || "0"), currentBreakStart: String(person.currentBreakStart || ""),
           proposedWeeks: Array.isArray(person.proposedWeeks) ? person.proposedWeeks.map((week) => Array.isArray(week) ? week.map(Number).filter((day) => day >= 0 && day <= 6) : []) : [],
+          proposalInitialized: person.proposalInitialized === true,
+          proposalMode: ["current", "suggested", "custom"].includes(person.proposalMode) ? person.proposalMode : "",
+          proposedWeekShifts: Array.isArray(person.proposedWeekShifts) ? person.proposedWeekShifts.slice(0, 6).map((week) => DAYS.map((_, day) => {
+            const shift = Array.isArray(week) ? week[day] || {} : {};
+            return { hours: String(shift.hours == null ? "" : shift.hours), start: String(shift.start || ""), end: String(shift.end || ""),
+              breakMinutes: String(shift.breakMinutes == null ? "90" : shift.breakMinutes), breakStart: String(shift.breakStart || "") };
+          })) : [],
           proposedStart: String(person.proposedStart || ""), proposedEnd: String(person.proposedEnd || ""),
           proposedBreakMinutes: String(person.proposedBreakMinutes || ""), proposedBreakStart: String(person.proposedBreakStart || "")
         };
@@ -2561,6 +3033,13 @@
   }
 
   document.addEventListener("click", (event) => {
+    const scaleWeek = event.target.closest("[data-scale-week]");
+    if (scaleWeek) {
+      participants = readPeople();
+      activeScaleWeek = Number(scaleWeek.dataset.scaleWeek) || 0;
+      renderProposalEditor();
+      return;
+    }
     const tabButton = event.target.closest("[role=tab][data-tab]");
     if (tabButton) { showTab(tabButton.dataset.tab); return; }
     const openTab = event.target.closest("[data-open-tab]");
@@ -2571,6 +3050,9 @@
     }
     const control = event.target.closest("[data-action]");
     if (!control) return;
+    if (control.dataset.action === "suggest-scale") { suggestScale(); return; }
+    if (control.dataset.action === "export-scale-xlsx") { exportScaleXlsx(); return; }
+    if (control.dataset.action === "export-scale-pdf") { exportScalePdf(); return; }
     if (control.dataset.action === "clear") { clearSimulation(true); return; }
     if (control.dataset.action === "start-5x2") {
       if (!currentCompany()) {
@@ -2578,7 +3060,7 @@
         openCompanyForm();
         return;
       }
-      $("#cycleWeeks").value = "1";
+      $("#cycleWeeks").value = "6";
       $("#scaleTemplate").value = "5x2";
       $("#participantOffset").value = "0";
       $("#weeklyRotation").value = "0";
@@ -2642,6 +3124,18 @@
 
   document.addEventListener("change", (event) => {
     const target = event.target;
+    if (target.id === "scaleTeamFilter") {
+      participants = readPeople();
+      renderProposalEditor();
+      return;
+    }
+    if (target.matches("[data-proposed-schedule-field]")) {
+      participants = readPeople();
+      markProposalCustom(target.dataset.personId);
+      syncScaleCellTime(target);
+      markStale();
+      return;
+    }
     if (target.matches("[data-pdf-payment]")) {
       const row = pdfImportRows[Number(target.dataset.pdfPayment)];
       if (row) row.payBasis = target.value === "Horista" ? "Horista" : "Mensalista";
@@ -2674,15 +3168,19 @@
       if (target.value === "12x36") { days.value = "4"; hours.value = "12"; minutes.value = "0"; }
       updateWeekConference(card);
       participants = readPeople();
+      ensureProposalBaseline();
       renderEmployeeRoster();
       renderCalendar();
+      renderProposalEditor();
       markStale();
       return;
     }
     if (target.matches("[data-current-day], [data-proposed-week], [data-operating-day], #scaleTemplate")) {
       participants = readPeople();
+      if (target.matches("[data-proposed-week]")) markProposalCustom(target.dataset.personId);
       renderEmployeeRoster();
       renderCalendar();
+      if (target.matches("[data-proposed-week], [data-operating-day]")) renderProposalEditor();
       markStale();
     }
   });
@@ -2698,14 +3196,21 @@
     if (!target.matches("input, select") || !target.closest("#simulador")) return;
     if (target.closest(".participant-card")) {
       participants = readPeople();
+      ensureProposalBaseline();
       renderEmployeeRoster();
       renderCalendar();
+      renderProposalEditor();
       updateWeekConference(target.closest(".participant-card"));
     } else if (target.closest(".current-schedule-row") || target.closest("#proposalEditor")) {
       participants = readPeople();
+      if (target.closest("#proposalEditor")) markProposalCustom(target.dataset.personId);
+      else ensureProposalBaseline();
       renderEmployeeRoster();
       renderCalendar();
+      if (target.closest("#proposalEditor")) refreshScaleSummaries();
+      else renderProposalEditor();
     }
+    if (target.matches("[data-operating-hours]")) renderProposalEditor();
     markStale();
   });
 

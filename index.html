@@ -8,11 +8,11 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'none'; media-src 'none'; object-src 'none'; base-uri 'none'">
   <title>Simulador temporário de jornadas | GCONT</title>
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
-  <link rel="stylesheet" href="styles.css?v=20261215-payroll-calculations-21">
+  <link rel="stylesheet" href="styles.css?v=20261215-scale-type-27">
   <script src="assets/vendor/xlsx.full.min.js" defer></script>
   <script src="assets/vendor/jspdf.umd.min.js" defer></script>
   <script src="assets/vendor/jspdf.plugin.autotable.min.js" defer></script>
-  <script src="app.js?v=20261215-payroll-calculations-21" defer></script>
+  <script src="app.js?v=20261215-scale-type-27" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
@@ -191,6 +191,30 @@
           <div class="scale-week-tabs" id="scaleWeekTabs" role="tablist" aria-label="Semanas da escala"></div>
           <div id="proposalEditor" class="proposal-editor scale-proposal-editor" aria-live="polite"></div>
           <div id="cycleCalendar" class="calendar-container" hidden aria-live="polite"></div>
+
+          <section class="scale-reference-panel" aria-labelledby="sundayRotationTitle">
+            <header class="scale-reference-heading"><div><h3 id="sundayRotationTitle">Visão de 6 semanas · rodízio de domingos</h3><p>Confira em quais semanas cada empregado trabalha ou folga aos domingos.</p></div></header>
+            <div id="scaleSundayRotation" class="scale-sunday-view" aria-live="polite"></div>
+          </section>
+
+          <section class="scale-reference-panel" aria-labelledby="scaleMonthlyTitle">
+            <header class="scale-reference-heading scale-monthly-heading"><div><h3 id="scaleMonthlyTitle">Visão mensal</h3><p>Esmaecido = antes da virada: escala atual. Depois da virada, a grade proposta se repete pelo ciclo.</p></div>
+              <div class="scale-month-controls">
+                <label class="field"><span>Mês</span><select id="scaleMonth" aria-label="Mês da visão mensal">
+                  <option value="1">Janeiro</option><option value="2">Fevereiro</option><option value="3">Março</option><option value="4">Abril</option>
+                  <option value="5">Maio</option><option value="6">Junho</option><option value="7">Julho</option><option value="8">Agosto</option>
+                  <option value="9">Setembro</option><option value="10">Outubro</option><option value="11">Novembro</option><option value="12">Dezembro</option>
+                </select></label>
+                <label class="field"><span>Ano</span><select id="scaleYear" aria-label="Ano da visão mensal"></select></label>
+              </div>
+            </header>
+            <div id="scaleMonthlyView" class="scale-monthly-view" aria-live="polite"></div>
+          </section>
+
+          <section class="scale-reference-panel" aria-labelledby="scaleValidationsTitle">
+            <header class="scale-reference-heading"><div><h3 id="scaleValidationsTitle">Validações</h3><p>Alertas sobre repousos semanais e limite de horas da fase selecionada.</p></div></header>
+            <div id="scaleValidationView" class="scale-validation-view" aria-live="polite"></div>
+          </section>
         </div>
       </section>
 
@@ -276,13 +300,39 @@
       </section>
 
       <section class="flow-card" id="dimensionamento" role="tabpanel" aria-labelledby="tab-dimensionamento" data-screen-panel="dimensionamento" data-company-only>
-        <header class="section-head">
+        <header class="section-head section-head-spread">
           <div class="section-heading-with-step"><div class="step-number">07</div><div>
-            <p class="eyebrow">COBERTURA OPERACIONAL</p><h2 id="dimensioningTitle">Dimensionamento</h2>
-            <p class="section-description">Compare a demanda informada com a cobertura mínima encontrada em cada faixa.</p>
+            <p class="eyebrow">COBERTURA E EQUIPE</p><h2 id="dimensioningTitle">Dimensionamento</h2>
+            <p class="section-description">Estime o tamanho da equipe e compare contratação com horas extras nas três fases.</p>
           </div></div>
+          <div class="dimensioning-downloads" aria-label="Baixar dimensionamento">
+            <button type="button" class="button button-outline-dark" data-action="export-dimensioning-xlsx">Baixar Excel</button>
+            <button type="button" class="button button-dark" data-action="export-dimensioning-pdf">Baixar PDF</button>
+          </div>
         </header>
-        <div class="section-body"><div id="dimensioningResults"><div class="result-empty"><span class="empty-symbol" aria-hidden="true">↗</span><strong>Dimensionamento após o diagnóstico</strong><span>Os resultados usam as metas e os horários configurados para a empresa.</span></div></div></div>
+        <div class="section-body dimensioning-body">
+          <section class="dimensioning-input-card" aria-labelledby="dimensioningInputsTitle">
+            <p class="eyebrow" id="dimensioningInputsTitle">ENTRADAS</p>
+            <div id="dimensioningInputs" class="dimensioning-input-grid">
+              <label class="field"><span>Dias de funcionamento por semana</span><input id="dimensioningDays" type="number" min="0" max="7" step="1" value="7" inputmode="numeric"></label>
+              <label class="field"><span>Horas de funcionamento por dia</span><input id="dimensioningHours" type="number" min="0" max="24" step="0.25" value="14" inputmode="decimal"></label>
+              <label class="field"><span>Pessoas trabalhando ao mesmo tempo (postos)</span><input id="dimensioningPosts" type="number" min="1" max="999" step="1" value="6" inputmode="numeric"><small>Quantas pessoas precisam estar trabalhando juntas durante todo o horário de funcionamento. Não é o tamanho da equipe.</small></label>
+              <label class="field"><span>Ausências (%)</span><input id="dimensioningAbsences" type="number" min="0" max="100" step="0.1" value="10" inputmode="decimal"><small>Margem para faltas, férias e afastamentos. Use 0 para ver a conta sem margem.</small></label>
+              <div class="field"><label for="dimensioningCurrentTeam">Tamanho da equipe atual</label><div class="dimensioning-team-control"><input id="dimensioningCurrentTeam" type="number" min="0" max="9999" step="1" value="0" inputmode="numeric"><button type="button" class="button button-outline-dark" data-action="use-registered-dimension-team">Usar cadastrados (<span id="registeredDimensionTeamCount">0</span>)</button></div><small>Quantas pessoas a empresa tem hoje para cobrir esse horário.</small></div>
+              <label class="field"><span>Duração de cada turno (h)</span><input id="dimensioningShiftHours" type="number" min="0" max="24" step="0.25" placeholder="em branco" inputmode="decimal"><small>Opcional. Ex.: 8 para turnos de 8h. O limite de turnos é estimado por fase.</small></label>
+              <label class="field"><span>Salário médio (R$)</span><input id="dimensioningSalary" type="number" min="0" step="0.01" placeholder="Informe a média salarial" inputmode="decimal"></label>
+              <label class="field"><span>Regime tributário</span><select id="dimensioningTaxRegime"><option>Simples</option><option>Lucro Presumido</option><option>Lucro Real</option></select></label>
+              <label class="field"><span>Encargos patronais (%)</span><input id="dimensioningCharges" type="number" min="0" max="100" step="0.01" value="8" inputmode="decimal"></label>
+              <div class="field"><label for="dimensioningProvisions">Provisões de 13º e férias (%)</label><div class="dimensioning-team-control"><input id="dimensioningProvisions" type="number" min="0" max="100" step="0.01" value="19.44" inputmode="decimal"><button type="button" class="button button-outline-dark" data-action="reset-dimensioning-provisions">Padrão</button></div></div>
+            </div>
+            <p id="dimensioningCoverageHours" class="dimensioning-coverage-hours" aria-live="polite"></p>
+          </section>
+          <div id="dimensioningResults" class="dimensioning-results" aria-live="polite"></div>
+          <section class="dimensioning-assumptions" aria-labelledby="dimensioningAssumptionsTitle">
+            <p class="eyebrow" id="dimensioningAssumptionsTitle">PREMISSAS USADAS</p>
+            <ul id="dimensioningAssumptions"></ul>
+          </section>
+        </div>
       </section>
 
       <section class="flow-card" id="checklist" role="tabpanel" aria-labelledby="tab-checklist" data-screen-panel="checklist" data-company-only>

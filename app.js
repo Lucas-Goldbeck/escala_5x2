@@ -131,7 +131,11 @@
       openingTime: "", closingTime: "", minimumCoverage: "", referenceHours: "", proposalStart: "", proposalEnd: "",
       proposalBreakMinutes: "90", proposalBreakStart: "", scaleTeamFilter: "all", scalePolicy: "hours", scalePhase: "42",
       cycleWeeks: "6", scaleTemplate: "5x2", participantOffset: "0", weeklyRotation: "1",
-      calculationMonth: String(now.getMonth() + 1), calculationYear: String(now.getFullYear()), calculationLocalHolidays: "[]"
+      calculationMonth: String(now.getMonth() + 1), calculationYear: String(now.getFullYear()), calculationLocalHolidays: "[]",
+      scaleMonth: String(now.getMonth() + 1), scaleYear: String(now.getFullYear()),
+      dimensioningDays: "7", dimensioningHours: "14", dimensioningPosts: "6", dimensioningAbsences: "10",
+      dimensioningCurrentTeam: "0", dimensioningShiftHours: "", dimensioningSalary: "", dimensioningTaxRegime: "Simples",
+      dimensioningCharges: "8", dimensioningProvisions: "19.44"
     };
     DAYS.forEach((_, day) => { fields["operatingHours" + day] = ""; });
     return { fields, operatingDays: [0, 1, 2, 3, 4, 5], targets: [], participants: [], nextPerson: 1 };
@@ -219,7 +223,9 @@
   function captureWorkspace() {
     const fieldIds = ["openingTime", "closingTime", "minimumCoverage", "referenceHours", "cycleWeeks", "scaleTeamFilter", "scalePolicy", "scalePhase",
       "scaleTemplate", "proposalStart", "proposalEnd", "proposalBreakMinutes", "proposalBreakStart",
-      "participantOffset", "weeklyRotation", "calculationMonth", "calculationYear", "calculationLocalHolidays"]
+      "participantOffset", "weeklyRotation", "calculationMonth", "calculationYear", "calculationLocalHolidays", "scaleMonth", "scaleYear",
+      "dimensioningDays", "dimensioningHours", "dimensioningPosts", "dimensioningAbsences", "dimensioningCurrentTeam",
+      "dimensioningShiftHours", "dimensioningSalary", "dimensioningTaxRegime", "dimensioningCharges", "dimensioningProvisions"]
       .concat(DAYS.map((_, day) => "operatingHours" + day));
     const fields = {};
     fieldIds.forEach((id) => { const input = $("#" + id); fields[id] = input ? input.value : ""; });
@@ -238,6 +244,7 @@
     const data = workspace || emptyWorkspace();
     const fields = { ...emptyWorkspace().fields, ...(data.fields || {}) };
     addCalculationYearOption(fields.calculationYear);
+    addScaleYearOption(fields.scaleYear);
     Object.keys(fields).forEach((id) => { if ($("#" + id)) $("#" + id).value = fields[id]; });
     $("#localHolidayDate").value = "";
     activeScaleWeek = 0;
@@ -864,6 +871,9 @@
     renderScaleControls();
     renderProposalEditor();
     renderCalendar();
+    renderScaleSupplementalViews();
+    renderDimensioningSummary();
+    updateRegisteredDimensionTeamCount();
     renderChecklist();
   }
 
@@ -902,6 +912,183 @@
       '<p class="calendar-caption">' + (weeks === 4 ? "Ciclo de 4 semanas · aproximação mensal" :
         "Ciclo de " + weeks + (weeks === 1 ? " semana" : " semanas")) +
       " · T = trabalho, F = folga. Edite a grade nos cartões acima.</p>";
+  }
+
+  function scaleVisiblePeople() {
+    const selectedTeam = $("#scaleTeamFilter")?.value || "all";
+    return selectedTeam === "all" ? participants : participants.filter((person) =>
+      (person.team || person.role || "Sem equipe") === selectedTeam);
+  }
+
+  function mondayOrdinal(dateValue) {
+    const parts = String(dateValue || "").split("-").map(Number);
+    if (parts.length !== 3 || parts.some((part) => !part)) return null;
+    const timestamp = Date.UTC(parts[0], parts[1] - 1, parts[2]);
+    const weekday = new Date(timestamp).getUTCDay();
+    return Math.floor(timestamp / 86400000) - ((weekday + 6) % 7);
+  }
+
+  function positiveModulo(value, divisor) {
+    return ((value % divisor) + divisor) % divisor;
+  }
+
+  function renderSundayRotation(people) {
+    const target = $("#scaleSundayRotation");
+    if (!target) return;
+    if (!people.length) {
+      target.innerHTML = '<div class="calendar-empty">Cadastre empregados para visualizar o rodízio de domingos.</div>';
+      return;
+    }
+    const sourceWeeks = cycleCount() || 6;
+    const rows = people.map((person) => {
+      const weeks = Array.from({ length: 6 }, (_, week) => {
+        const sourceWeek = week % sourceWeeks;
+        const worksSunday = (person.proposedWeeks && person.proposedWeeks[sourceWeek] || []).includes(6);
+        return '<td><span class="scale-sunday-day">Dom</span><span class="scale-sunday-status ' +
+          (worksSunday ? "is-working" : "is-rest") + '">' + (worksSunday ? "Dom trabalha" : "Dom folga") + "</span></td>";
+      }).join("");
+      return '<tr><th scope="row"><strong>' + escapeHtml(person.name || person.code || "Empregado") +
+        '</strong><small>' + escapeHtml(person.role || person.team || "Sem equipe") + "</small></th>" + weeks + "</tr>";
+    }).join("");
+    target.innerHTML = '<div class="scale-reference-scroll"><table class="scale-sunday-table"><thead><tr><th scope="col">Empregado</th>' +
+      Array.from({ length: 6 }, (_, week) => '<th scope="col">Sem. ' + (week + 1) + "</th>").join("") +
+      "</tr></thead><tbody>" + rows + "</tbody></table></div>";
+  }
+
+  function currentCalendarHours(person, day, date, referenceDate) {
+    const weeklyMinutes = employeeWeekMinutes(person);
+    if (person.currentScale !== "12x36") return Math.max(0, Number(weeklyMinutes[day]) || 0) / 60;
+    const currentDays = person.currentDays && person.currentDays.length ? person.currentDays : [0, 2, 4, 6];
+    const dateWeek = mondayOrdinal(date);
+    const baseWeek = mondayOrdinal(referenceDate || date);
+    const offset = dateWeek == null || baseWeek == null ? 0 : Math.floor((dateWeek - baseWeek) / 7);
+    const days = positiveModulo(offset, 2) === 0 ? currentDays : DAYS.map((_, index) => index).filter((index) => !currentDays.includes(index));
+    if (!days.includes(day)) return 0;
+    const entered = Number(weeklyMinutes[day]) || 0;
+    if (entered > 0) return entered / 60;
+    const average = weeklyMinutes.filter((minutes) => Number(minutes) > 0)
+      .reduce((sum, minutes, _, values) => sum + Number(minutes) / values.length, 0);
+    return (average || Math.max(0, Number(person.hoursPerDay || 12) + Number(person.minutesPerDay || 0) / 60)) / 60;
+  }
+
+  function renderScaleMonthlyView(people) {
+    const target = $("#scaleMonthlyView");
+    if (!target) return;
+    if (!people.length) {
+      target.innerHTML = '<div class="calendar-empty">Cadastre empregados para montar a visão mensal da escala.</div>';
+      return;
+    }
+    const now = new Date();
+    const month = Math.max(1, Math.min(12, Number($("#scaleMonth")?.value) || now.getMonth() + 1));
+    const year = Math.max(1900, Number($("#scaleYear")?.value) || now.getFullYear());
+    const daysInMonth = new Date(year, month, 0).getDate();
+    const company = currentCompany();
+    const changeDate = company && /^\d{4}-\d{2}-\d{2}$/.test(company.changeDate || "") ? company.changeDate : "";
+    const holidayNames = new Map();
+    Object.keys(NATIONAL_HOLIDAYS).forEach((monthDay) => {
+      const [holidayMonth, holidayDay] = monthDay.split("-").map(Number);
+      if (holidayMonth === month) {
+        holidayNames.set(year + "-" + String(month).padStart(2, "0") + "-" + String(holidayDay).padStart(2, "0"), NATIONAL_HOLIDAYS[monthDay]);
+      }
+    });
+    localHolidayDates().forEach((date) => {
+      if (Number(date.slice(5, 7)) === month && Number(date.slice(0, 4)) === year && !holidayNames.has(date)) {
+        holidayNames.set(date, "Feriado local");
+      }
+    });
+    const dates = Array.from({ length: daysInMonth }, (_, index) => {
+      const day = index + 1;
+      const iso = year + "-" + String(month).padStart(2, "0") + "-" + String(day).padStart(2, "0");
+      const weekday = new Date(year, month - 1, day).getDay();
+      return { day, iso, weekday, scheduleDay: (weekday + 6) % 7, holiday: holidayNames.get(iso) || "" };
+    });
+    const weekdayInitials = ["D", "S", "T", "Q", "Q", "S", "S"];
+    const headers = dates.map((date) => {
+      const classes = [date.weekday === 0 ? "is-sunday" : "", date.holiday ? "is-holiday" : ""].filter(Boolean).join(" ");
+      const title = date.holiday ? ' title="' + escapeHtml(date.holiday) + '"' : "";
+      return '<th scope="col" class="' + classes + '"' + title + '><span>' + date.day + "</span><small>" +
+        weekdayInitials[date.weekday] + "</small></th>";
+    }).join("");
+    const sourceWeeks = cycleCount() || 6;
+    const weekAnchor = changeDate || (year + "-" + String(month).padStart(2, "0") + "-01");
+    const anchorMonday = mondayOrdinal(weekAnchor);
+    const rows = people.map((person) => {
+      let monthlyTotal = 0;
+      const cells = dates.map((date) => {
+        const isBeforeChange = Boolean(changeDate && date.iso < changeDate);
+        let hours = 0;
+        if (!changeDate || isBeforeChange) {
+          hours = currentCalendarHours(person, date.scheduleDay, date.iso, weekAnchor);
+        } else {
+          const dateMonday = mondayOrdinal(date.iso);
+          const weekOffset = dateMonday == null || anchorMonday == null ? 0 : Math.floor((dateMonday - anchorMonday) / 7);
+          const sourceWeek = positiveModulo(weekOffset, sourceWeeks);
+          hours = proposedCellHours(person, sourceWeek, date.scheduleDay);
+        }
+        monthlyTotal += hours;
+        const classes = [!changeDate ? "is-current" : isBeforeChange ? "is-before-change" : "is-after-change", date.weekday === 0 ? "is-sunday" : "", date.holiday ? "is-holiday" : ""]
+          .filter(Boolean).join(" ");
+        const note = date.holiday ? " · " + date.holiday : date.weekday === 0 ? " · Domingo" : "";
+        const label = date.day + " de " + MONTH_NAMES[month - 1] + ": " + (hours > 0 ? formatNumber(hours) + " horas" : "folga") + note;
+        return '<td class="' + classes + '" title="' + escapeHtml(label) + '">' + (hours > 0 ? formatNumber(hours) + "h" : "F") + "</td>";
+      }).join("");
+      return '<tr><th scope="row" class="scale-month-employee"><strong>' + escapeHtml(person.name || person.code || "Empregado") +
+        "</strong></th>" + cells + '<td class="scale-month-total">' + formatNumber(monthlyTotal) + "h</td></tr>";
+    }).join("");
+    target.innerHTML = '<p class="scale-month-summary">' + MONTH_NAMES[month - 1] + " de " + year + " · " +
+      (changeDate ? "virada em " + escapeHtml(formatShortDate(changeDate)) : "sem data de virada definida; escala atual em todo o mês") +
+      (holidayNames.size ? " · domingos e feriados destacados" : " · domingos destacados") +
+      '</p><div class="scale-reference-scroll scale-month-scroll"><table class="scale-month-table"><thead><tr><th scope="col">Empregado</th>' +
+      headers + '<th scope="col" class="scale-month-total-heading">Horas<br>no mês</th></tr></thead><tbody>' + rows +
+      "</tbody></table></div>";
+  }
+
+  function renderScaleValidations(people) {
+    const target = $("#scaleValidationView");
+    if (!target) return;
+    if (!people.length) {
+      target.innerHTML = '<div class="calendar-empty">Cadastre empregados para conferir as validações da escala.</div>';
+      return;
+    }
+    const sourceWeeks = cycleCount() || 6;
+    const phaseLimit = Number($("#scalePhase")?.value) || 42;
+    target.innerHTML = people.map((person) => {
+      const overLimitWeeks = [];
+      const workingDaysPerWeek = [];
+      const weeklyHours = [];
+      for (let week = 0; week < 6; week += 1) {
+        const sourceWeek = week % sourceWeeks;
+        const days = person.proposedWeeks && person.proposedWeeks[sourceWeek] || [];
+        workingDaysPerWeek.push(days.length);
+        weeklyHours.push(days.reduce((sum, day) => sum + proposedCellHours(person, sourceWeek, day), 0));
+        if (weeklyHours[week] > phaseLimit) overLimitWeeks.push(week + 1);
+      }
+      const weeksWithInsufficientRest = workingDaysPerWeek.map((count, week) => count > 5 ? week + 1 : null).filter((week) => week != null);
+      const alerts = [];
+      if (weeksWithInsufficientRest.length) {
+        alerts.push('<div class="scale-validation-alert"><strong>Repouso:</strong> Semana(s) ' +
+          weeksWithInsufficientRest.join(", ") + " com menos de 2 dias de repouso (obrigatório a partir da virada).</div>");
+      }
+      overLimitWeeks.forEach((week) => {
+        alerts.push('<div class="scale-validation-alert"><strong>Horas:</strong> Semana ' + week + ": " +
+          formatNumber(weeklyHours[week - 1]) + "h, acima de " + formatNumber(phaseLimit) + "h; o excesso é hora extra.</div>");
+      });
+      const name = person.name || person.code || "Empregado";
+      const badgeClass = alerts.length ? "has-alerts" : "no-alerts";
+      const alertContent = alerts.length ? alerts.join("") : '<div class="scale-validation-ok">Nenhum alerta para as seis semanas analisadas.</div>';
+      return '<article class="scale-validation-card"><header><h4>' + escapeHtml(name) +
+        '</h4><span class="scale-validation-count ' + badgeClass + '">' + alerts.length +
+        (alerts.length === 1 ? " alerta" : " alertas") + '</span></header><div class="scale-validation-alerts">' + alertContent + "</div></article>";
+    }).join("");
+  }
+
+  function renderScaleSupplementalViews() {
+    if (!$("#scaleSundayRotation") || !$("#scaleMonthlyView") || !$("#scaleValidationView")) return;
+    ensureProposalBaseline();
+    const people = scaleVisiblePeople();
+    renderSundayRotation(people);
+    renderScaleMonthlyView(people);
+    renderScaleValidations(people);
   }
 
   function nextPersonIdentity() {
@@ -1526,8 +1713,26 @@
     Array.from(select.options).sort((a, b) => Number(a.value) - Number(b.value)).forEach((item) => select.add(item));
   }
 
+  function addScaleYearOption(year) {
+    const select = $("#scaleYear");
+    if (!select || !year || Array.from(select.options).some((option) => option.value === String(year))) return;
+    const option = document.createElement("option");
+    option.value = String(year);
+    option.textContent = String(year);
+    select.add(option);
+    Array.from(select.options).sort((a, b) => Number(a.value) - Number(b.value)).forEach((item) => select.add(item));
+  }
+
   function initializeCalculationYears() {
     const select = $("#calculationYear");
+    if (!select) return;
+    const currentYear = new Date().getFullYear();
+    select.innerHTML = Array.from({ length: 11 }, (_, index) => currentYear - 5 + index)
+      .map((year) => '<option value="' + year + '">' + year + "</option>").join("");
+  }
+
+  function initializeScaleYears() {
+    const select = $("#scaleYear");
     if (!select) return;
     const currentYear = new Date().getFullYear();
     select.innerHTML = Array.from({ length: 11 }, (_, index) => currentYear - 5 + index)
@@ -1855,28 +2060,215 @@
         (slot.end - slot.start) / 60 * config.targets.get(coverageTargetKey(day, slot.start)), 0), 0);
   }
 
-  function renderDimensioningSummary(config) {
-    const currentCoverage = config.coverageEnabled ? buildCoverage("current", config.operatingDays, config.weeks,
-      config.slots, config.currentSchedules, config.targets) : emptyCoverage();
-    const proposedCoverage = config.coverageEnabled ? buildCoverage("proposed", config.operatingDays, config.weeks,
-      config.slots, config.proposedSchedules, config.targets) : emptyCoverage();
-    const demandHours = demandHoursFor(config);
-    const weeklyReference = number($("#referenceHours").value);
-    const equivalentSchedules = demandHours != null && weeklyReference && weeklyReference > 0 ? demandHours / weeklyReference : null;
-    const uncoveredPersonHours = config.coverageEnabled ? proposedCoverage.rows.reduce((sum, row) =>
-      sum + row.totalMissing * (row.slot.end - row.slot.start) / 60, 0) / config.weeks : null;
-    const peakTarget = config.coverageEnabled ? Math.max.apply(null, Array.from(config.targets.values())) : null;
-    return '<div class="dimensioning-result"><div class="dimensioning-metrics"><article class="dimensioning-metric"><span>Equipe cadastrada</span><strong>' +
-      participants.length + '</strong><small>Empregados na empresa ativa</small></article><article class="dimensioning-metric"><span>Demanda de cobertura</span><strong>' +
-      (demandHours == null ? '—' : formatNumber(demandHours) + ' h-pessoa/sem.') + '</strong><small>' + (config.coverageEnabled ? 'Soma das horas simultâneas por faixa' : 'Informe a meta geral de cobertura') + '</small></article><article class="dimensioning-metric"><span>Jornadas equivalentes</span><strong>' +
-      (equivalentSchedules == null ? '—' : formatNumber(equivalentSchedules, 1)) + '</strong><small>' +
-      (equivalentSchedules == null ? 'Informe a jornada semanal de referência' : 'Relação matemática com ' + formatNumber(weeklyReference) + ' h/semana') +
-      '</small></article><article class="dimensioning-metric"><span>Horas-pessoa em falta</span><strong>' +
-      (uncoveredPersonHours == null ? '—' : formatNumber(uncoveredPersonHours) + ' h/sem.') + '</strong><small>' + (config.coverageEnabled ? 'Déficit acumulado na proposta, semana média' : 'Informe a meta geral de cobertura') + '</small></article><article class="dimensioning-metric"><span>Meta simultânea máxima</span><strong>' +
-      (peakTarget == null ? '—' : peakTarget) + '</strong><small>Pessoas necessárias ao mesmo tempo na faixa de maior demanda</small></article><article class="dimensioning-metric"><span>Faixas abaixo da meta</span><strong>' +
-      (config.coverageEnabled ? proposedCoverage.gaps : '—') + '</strong><small>' + (config.coverageEnabled ? 'De ' + proposedCoverage.evaluated + ' blocos semanais · escala atual: ' + currentCoverage.gaps + ' lacunas' : 'Cobertura não calculada sem meta') + '</small></article></div>' +
-      '<div class="result-section"><div class="result-section-head"><h3>Cobertura por horário</h3><p>Menor cobertura simultânea encontrada entre as semanas do ciclo.</p></div>' +
-      renderCoverageTable(currentCoverage, proposedCoverage) + '</div><p class="calculation-note">A relação em jornadas equivalentes é apenas demanda de horas dividida pela referência semanal informada. Ela não monta uma escala nem considera descansos, intervalos, ausências ou regras coletivas. ' + (config.coverageEnabled ? 'Use a tabela de cobertura para localizar faixas que precisam de ajuste.' : 'Informe a meta geral para calcular a cobertura.') + '</p></div>';
+  function dimensioningModel() {
+    const read = (id, fallback) => number($("#" + id)?.value) ?? fallback;
+    const days = Math.floor(Math.max(0, Math.min(7, read("dimensioningDays", 7))));
+    const hoursPerDay = Math.max(0, Math.min(24, read("dimensioningHours", 14)));
+    const posts = Math.floor(Math.max(0, Math.min(999, read("dimensioningPosts", 6))));
+    const absences = Math.max(0, Math.min(100, read("dimensioningAbsences", 10)));
+    const currentTeam = Math.max(0, Math.floor(read("dimensioningCurrentTeam", 0)));
+    const shiftInput = number($("#dimensioningShiftHours")?.value);
+    const shiftHours = shiftInput == null ? null : Math.max(0, Math.min(24, shiftInput));
+    const salaryInput = number($("#dimensioningSalary")?.value);
+    const salary = salaryInput == null ? null : Math.max(0, salaryInput);
+    const charges = Math.max(0, Math.min(100, read("dimensioningCharges", 8)));
+    const provisions = Math.max(0, Math.min(100, read("dimensioningProvisions", 19.44)));
+    const taxRegime = $("#dimensioningTaxRegime")?.value || "Simples";
+    const premiumValue = number(currentCompany()?.overtimePremium);
+    const overtimePremium = premiumValue == null ? 50 : Math.max(0, premiumValue);
+    const weeklyCoverage = days * hoursPerDay * posts;
+    const adjustedCoverage = weeklyCoverage * (1 + absences / 100);
+    const period = calculationPeriod();
+    const monthCalendar = payrollCalendarSummary(period, periodHolidayList(period));
+    const dsrRate = monthCalendar.usefulDays > 0 ? monthCalendar.restCount / monthCalendar.usefulDays : 0;
+    const monthlyWeeks = 30 / 7;
+    const scenarios = [
+      { label: "Hoje", hours: 44 },
+      { label: "Fase 1", hours: 42 },
+      { label: "Fase 2", hours: 40 }
+    ].map((scenario) => {
+      const required = adjustedCoverage > 0 ? Math.ceil(adjustedCoverage / scenario.hours) : 0;
+      const hires = Math.max(0, required - currentTeam);
+      const weeklyShortage = Math.max(0, adjustedCoverage - currentTeam * scenario.hours);
+      const monthlyOvertimeHours = weeklyShortage * monthlyWeeks;
+      const hourlyBase = salary == null ? null : salary / (scenario.hours * 5);
+      const overtimeCost = hourlyBase == null ? monthlyOvertimeHours === 0 ? 0 : null : monthlyOvertimeHours * hourlyBase *
+        (1 + overtimePremium / 100) * (1 + dsrRate);
+      const hiringCost = salary == null ? hires === 0 ? 0 : null : hires * salary * (1 + provisions / 100) * (1 + charges / 100);
+      const turns = shiftHours != null && shiftHours > 0
+        ? Math.min(scenario.hours === 44 ? 6 : 5, scenario.hours === 44
+          ? Math.ceil(scenario.hours / shiftHours) : Math.floor(scenario.hours / shiftHours))
+        : null;
+      return { ...scenario, required, hires, weeklyShortage, monthlyOvertimeHours, hourlyBase, overtimeCost, hiringCost, turns };
+    });
+    return { days, hoursPerDay, posts, absences, currentTeam, shiftHours, salary, charges, provisions, taxRegime,
+      overtimePremium, weeklyCoverage, adjustedCoverage, period, monthCalendar, dsrRate, monthlyWeeks, scenarios };
+  }
+
+  function renderDimensioningSummary() {
+    const results = $("#dimensioningResults");
+    if (!results) return "";
+    const company = currentCompany();
+    const title = $("#dimensioningTitle");
+    if (title && company) title.textContent = "Dimensionamento · " + (company.cnpj || company.name);
+    const model = dimensioningModel();
+    const coverageSummary = $("#dimensioningCoverageHours");
+    if (coverageSummary) coverageSummary.innerHTML = "Horas de cobertura por semana: <strong>" + model.days +
+      (model.days === 1 ? " dia" : " dias") + " × " + formatNumber(model.hoursPerDay) + "h × " + model.posts +
+      (model.posts === 1 ? " posto" : " postos") + " = " + formatNumber(model.weeklyCoverage) + "h</strong>";
+    const cards = model.scenarios.map((scenario) => {
+      let decision = "Informe o salário médio para comparar os custos.";
+      let decisionClass = "is-neutral";
+      if (scenario.monthlyOvertimeHours <= 0) {
+        decision = "A equipe atual cobre as horas.";
+        decisionClass = "is-covered";
+      } else if (scenario.hiringCost != null && scenario.overtimeCost != null) {
+        if (scenario.overtimeCost < scenario.hiringCost) {
+          decision = 'Mais barato: <span>Hora extra</span>';
+          decisionClass = "is-overtime-cheaper";
+        } else {
+          decision = 'Mais barato: <span>Contratar</span>';
+          decisionClass = "is-hiring-cheaper";
+        }
+      }
+      const hiringAmount = scenario.hiringCost == null ? "Informe o salário médio" : formatCurrency(scenario.hiringCost) + "/mês";
+      const overtimeAmount = scenario.overtimeCost == null ? "Informe o salário médio" : formatCurrency(scenario.overtimeCost) + "/mês";
+      const coverageFormula = formatNumber(model.weeklyCoverage) + "h × " + formatNumber(1 + model.absences / 100, 2) +
+        " = " + formatNumber(model.adjustedCoverage) + "h ÷ " + scenario.hours + "h = " +
+        formatNumber(model.adjustedCoverage / scenario.hours, 1) + " pessoas";
+      return '<article class="dimensioning-scenario"><header><p>' + escapeHtml(scenario.label) + " (" + scenario.hours + 'h)</p></header>' +
+        '<div class="dimensioning-needed"><strong>' + scenario.required + '</strong><span>pessoas necessárias</span></div>' +
+        '<p class="dimensioning-team-note">Equipe atual: ' + model.currentTeam + ' · ' + escapeHtml(coverageFormula) + '</p>' +
+        (scenario.turns == null ? "" : '<p class="dimensioning-turn-note">Até ' + scenario.turns + ' turnos por pessoa/semana</p>') +
+        '<div class="dimensioning-cost-box"><span>Contratar ' + scenario.hires + (scenario.hires === 1 ? " pessoa" : " pessoas") + '</span><strong>' +
+        escapeHtml(hiringAmount) + '</strong></div><div class="dimensioning-cost-box overtime-box' +
+        (scenario.monthlyOvertimeHours > 0 ? " has-overtime" : "") + '"><span>Hora extra com a equipe atual: ' +
+        formatNumber(scenario.monthlyOvertimeHours, 1) + 'h/mês</span><strong>' + escapeHtml(overtimeAmount) +
+        '</strong></div><p class="dimensioning-decision ' + decisionClass + '">' + decision + '</p></article>';
+    }).join("");
+    results.innerHTML = '<div class="dimensioning-scenarios">' + cards + "</div>";
+    const assumptions = $("#dimensioningAssumptions");
+    if (assumptions) {
+      const monthLabel = MONTH_NAMES[model.period.month - 1] + "/" + model.period.year;
+      const turnNote = model.shiftHours != null && model.shiftHours > 0
+        ? "Turnos semanais estimados com " + formatNumber(model.shiftHours) + "h por turno: " + model.scenarios.map((scenario) =>
+          scenario.label + " até " + scenario.turns + (scenario.turns === 1 ? " turno" : " turnos")).join(", ") + "."
+        : "A duração de cada turno é opcional; preencha para estimar quantos turnos cabem na jornada semanal.";
+      assumptions.innerHTML = "<li>Pessoas necessárias = horas de cobertura ajustadas pela margem de ausências ÷ jornada semanal da fase, arredondado para cima.</li>" +
+        "<li>Custo mensal de contratação = vagas em aberto × salário médio × (1 + provisões de " + formatNumber(model.provisions) + "%) × (1 + encargos de " + formatNumber(model.charges) + "%).</li>" +
+        "<li>Hora extra = horas que faltam por semana × " + formatNumber(model.monthlyWeeks, 2) + " semanas por mês × valor-hora (salário ÷ jornada da fase ÷ 5) × (1 + " + formatNumber(model.overtimePremium) + "%) × (1 + DSR).</li>" +
+        "<li>DSR estimado para " + escapeHtml(monthLabel) + ": " + model.monthCalendar.restCount + " domingos e feriados ÷ " + model.monthCalendar.usefulDays + " dias úteis = " + formatNumber(model.dsrRate * 100, 1) + "%. Sem reflexos em férias, 13º e FGTS.</li>" +
+        "<li>Regime tributário selecionado: " + escapeHtml(model.taxRegime) + ". Encargos e provisões usam os percentuais informados; benefícios e regras específicas não entram nesta estimativa.</li>" +
+        "<li>" + escapeHtml(turnNote) + "</li>";
+    }
+    return results.innerHTML;
+  }
+
+  function updateRegisteredDimensionTeamCount() {
+    const target = $("#registeredDimensionTeamCount");
+    const count = participants.filter((person) => person.name || person.code).length;
+    if (target) target.textContent = String(count);
+  }
+
+  function useRegisteredDimensionTeam() {
+    participants = readPeople();
+    const registered = participants.filter((person) => person.name || person.code);
+    $("#dimensioningCurrentTeam").value = String(registered.length);
+    if (!$("#dimensioningSalary").value.trim()) {
+      const salaries = registered.filter((person) => person.payBasis !== "Horista" && person.payBasis !== "Por hora")
+        .map((person) => number(person.salary)).filter((salary) => salary != null && salary > 0);
+      if (salaries.length) $("#dimensioningSalary").value = String(Math.round(salaries.reduce((sum, salary) => sum + salary, 0) / salaries.length * 100) / 100);
+    }
+    updateRegisteredDimensionTeamCount();
+    renderDimensioningSummary();
+    if (currentCompany()) currentCompany().workspace = captureWorkspace();
+  }
+
+  function dimensioningScenarioRows(model) {
+    return model.scenarios.map((scenario) => ({
+      "Cenário": scenario.label, "Jornada semanal (h)": scenario.hours,
+      "Pessoas necessárias": scenario.required, "Equipe atual": model.currentTeam,
+      "Vagas sugeridas": scenario.hires, "Cobertura semanal (h)": model.weeklyCoverage,
+      "Cobertura com margem (h)": model.adjustedCoverage, "Margem de ausências (%)": model.absences,
+      "Horas extras estimadas por mês": scenario.monthlyOvertimeHours,
+      "Custo estimado das horas extras (R$)": scenario.overtimeCost,
+      "Custo mensal para contratar (R$)": scenario.hiringCost,
+      "Salário médio (R$)": model.salary, "Regime tributário": model.taxRegime,
+      "Encargos patronais (%)": model.charges, "Provisões de férias e 13º (%)": model.provisions,
+      "Adicional de hora extra (%)": model.overtimePremium, "DSR estimado (%)": model.dsrRate * 100
+    }));
+  }
+
+  function exportDimensioningXlsx() {
+    if (!window.XLSX) return setMessage("documentMessage", "A biblioteca de planilhas não foi carregada. Atualize a página e tente novamente.", "error");
+    const model = dimensioningModel();
+    const rows = dimensioningScenarioRows(model);
+    const inputRows = [
+      { "Premissa": "Dias de funcionamento por semana", "Valor": model.days },
+      { "Premissa": "Horas de funcionamento por dia", "Valor": model.hoursPerDay },
+      { "Premissa": "Postos simultâneos", "Valor": model.posts },
+      { "Premissa": "Margem para ausências (%)", "Valor": model.absences },
+      { "Premissa": "Equipe atual", "Valor": model.currentTeam },
+      { "Premissa": "Duração do turno (h)", "Valor": model.shiftHours == null ? "" : model.shiftHours },
+      { "Premissa": "Salário médio (R$)", "Valor": model.salary == null ? "" : model.salary },
+      { "Premissa": "Regime tributário", "Valor": model.taxRegime },
+      { "Premissa": "Encargos patronais (%)", "Valor": model.charges },
+      { "Premissa": "Provisões de férias e 13º (%)", "Valor": model.provisions },
+      { "Premissa": "Adicional de hora extra (%)", "Valor": model.overtimePremium },
+      { "Premissa": "Competência usada no DSR", "Valor": MONTH_NAMES[model.period.month - 1] + "/" + model.period.year }
+    ];
+    try {
+      const workbook = window.XLSX.utils.book_new();
+      addWorkbookSheet(workbook, "Cenários", rows, Object.keys(rows[0]));
+      addWorkbookSheet(workbook, "Premissas", inputRows, ["Premissa", "Valor"]);
+      const slug = normalizedHeader(currentCompany()?.name || "empresa").replace(/\s+/g, "-").slice(0, 40) || "empresa";
+      window.XLSX.writeFile(workbook, "gcont-dimensionamento-" + slug + ".xlsx", { compression: true });
+      setMessage("documentMessage", "Dimensionamento exportado para Excel.", "success");
+    } catch (error) {
+      setMessage("documentMessage", "Não foi possível exportar o dimensionamento: " + (error.message || "erro inesperado"), "error");
+    }
+  }
+
+  function exportDimensioningPdf() {
+    const PdfConstructor = window.jspdf && window.jspdf.jsPDF;
+    if (!PdfConstructor) return setMessage("documentMessage", "A biblioteca de PDF não foi carregada. Atualize a página e tente novamente.", "error");
+    const model = dimensioningModel();
+    const company = currentCompany();
+    const rows = dimensioningScenarioRows(model);
+    try {
+      const doc = new PdfConstructor({ orientation: "landscape", unit: "mm", format: "a4" });
+      doc.setFillColor(17, 17, 16);
+      doc.rect(0, 0, 297, 25, "F");
+      doc.setTextColor(250, 211, 43);
+      doc.setFontSize(14);
+      doc.text("GCONT · DIMENSIONAMENTO", 14, 11);
+      doc.setTextColor(255, 255, 255);
+      doc.setFontSize(10);
+      doc.text((company?.name || "Empresa") + " · " + model.days + " dias × " + formatNumber(model.hoursPerDay) + "h × " + model.posts + " postos", 14, 19);
+      doc.autoTable({ startY: 32,
+        head: [["Cenário", "Jornada", "Pessoas necessárias", "Equipe atual", "Contratações", "HE/mês", "Custo HE/mês", "Custo contratar/mês"]],
+        body: rows.map((row) => [row["Cenário"], row["Jornada semanal (h)"] + "h", row["Pessoas necessárias"], row["Equipe atual"], row["Vagas sugeridas"],
+          payrollHours(row["Horas extras estimadas por mês"]), payrollMoney(row["Custo estimado das horas extras (R$)"]), payrollMoney(row["Custo mensal para contratar (R$)"])]),
+        theme: "grid", margin: { left: 12, right: 12 }, styles: { font: "helvetica", fontSize: 8, cellPadding: 3 },
+        headStyles: { fillColor: [17, 17, 16], textColor: [250, 211, 43], fontStyle: "bold" }, alternateRowStyles: { fillColor: [248, 248, 244] }
+      });
+      doc.autoTable({ startY: doc.lastAutoTable.finalY + 8,
+        head: [["Premissas da simulação", "Valor"]],
+        body: [["Cobertura por semana", formatNumber(model.weeklyCoverage) + "h"], ["Cobertura com ausências", formatNumber(model.adjustedCoverage) + "h"],
+          ["Margem de ausências", formatNumber(model.absences) + "%"], ["Salário médio", payrollMoney(model.salary)],
+          ["Equipe atual", String(model.currentTeam)], ["Duração do turno", model.shiftHours == null ? "Não informada" : formatNumber(model.shiftHours) + "h"],
+          ["Regime tributário", model.taxRegime], ["Encargos patronais", formatNumber(model.charges) + "%"],
+          ["Provisões de 13º e férias", formatNumber(model.provisions) + "%"], ["Adicional de hora extra", formatNumber(model.overtimePremium) + "%"],
+          ["DSR estimado · " + MONTH_NAMES[model.period.month - 1] + "/" + model.period.year, formatNumber(model.dsrRate * 100, 1) + "%"]],
+        theme: "grid", margin: { left: 12, right: 12 }, styles: { font: "helvetica", fontSize: 8, cellPadding: 2.5 },
+        headStyles: { fillColor: [17, 17, 16], textColor: [250, 211, 43], fontStyle: "bold" }
+      });
+      const slug = normalizedHeader(company?.name || "empresa").replace(/\s+/g, "-").slice(0, 40) || "empresa";
+      doc.save("gcont-dimensionamento-" + slug + ".pdf");
+      setMessage("documentMessage", "Dimensionamento exportado para PDF.", "success");
+    } catch (error) {
+      setMessage("documentMessage", "Não foi possível exportar o dimensionamento: " + (error.message || "erro inesperado"), "error");
+    }
   }
 
   function renderChecklist() {
@@ -2203,14 +2595,8 @@
       $("#staleMessage").hidden = true;
       $("#resultMessage").hidden = true;
       resultExists = true;
-      const pendingList = config.errors.slice(0, 5).map((message) => "<li>" + escapeHtml(message) + "</li>").join("");
-      const morePending = config.errors.length > 5 ? "<p>E mais " + (config.errors.length - 5) + " pendência(s) na análise operacional.</p>" : "";
-      const operationalNote = '<div class="preliminary-results-note"><h3>Comparação operacional complementar</h3>' +
-        '<p>O diagnóstico dos empregados já está pronto. Para calcular cobertura por horário e comparar uma nova proposta, complete os dados da aba Escala.</p>' +
-        (pendingList ? "<ul>" + pendingList + "</ul>" + morePending : "") +
-        '<button type="button" class="button button-yellow" data-open-tab="escala">Abrir operação e escala</button></div>';
       renderPayrollCalculations();
-      $("#dimensioningResults").innerHTML = operationalNote;
+      renderDimensioningSummary();
       renderChecklist();
       say("Diagnóstico preliminar gerado com os dados dos empregados.");
       return;
@@ -2231,14 +2617,14 @@
       $("#resultMessage").textContent = "Ainda faltam dados obrigatórios. Corrija os itens listados e calcule novamente.";
       $("#resultMessage").hidden = false;
       renderPayrollCalculations();
-      $("#dimensioningResults").innerHTML = '<div class="validation-panel"><h3>Dados incompletos</h3><p>Corrija os itens do diagnóstico para atualizar o dimensionamento.</p></div>';
+      renderDimensioningSummary();
       renderChecklist();
       say("Faltam dados para calcular a simulação.");
       return;
     }
     $("#results").innerHTML = renderEmployeeDiagnostic() + renderResults(config);
     renderPayrollCalculations();
-    $("#dimensioningResults").innerHTML = renderDimensioningSummary(config);
+    renderDimensioningSummary();
     $("#results").hidden = false;
     $("#resultEmpty").hidden = true;
     $("#staleMessage").hidden = true;
@@ -2270,7 +2656,15 @@
     addCalculationYearOption(currentDate.getFullYear());
     $("#calculationYear").value = String(currentDate.getFullYear());
     $("#calculationLocalHolidays").value = "[]";
-    $("#dimensioningResults").innerHTML = '<div class="result-empty"><span class="empty-symbol" aria-hidden="true">↗</span><strong>Dimensionamento após o diagnóstico</strong><span>Os resultados usam as metas e os horários configurados para a empresa.</span></div>';
+    $("#scaleMonth").value = String(currentDate.getMonth() + 1);
+    addScaleYearOption(currentDate.getFullYear());
+    $("#scaleYear").value = String(currentDate.getFullYear());
+    const dimensioningDefaults = emptyWorkspace().fields;
+    ["dimensioningDays", "dimensioningHours", "dimensioningPosts", "dimensioningAbsences", "dimensioningCurrentTeam",
+      "dimensioningShiftHours", "dimensioningSalary", "dimensioningTaxRegime", "dimensioningCharges", "dimensioningProvisions"]
+      .forEach((id) => { $("#" + id).value = dimensioningDefaults[id]; });
+    renderDimensioningSummary();
+    updateRegisteredDimensionTeamCount();
     setMessage("participantMessage", "", "");
     setMessage("modelMessage", "", "");
     renderParticipants();
@@ -2383,7 +2777,7 @@
     try {
       const workspaces = new Map(companies.map((company) => [company.id, savedWorkspace(company)]));
       const companyHeaders = ["Empresa", "CNPJ", "Atividade", "Data da virada", "Prevê 12x36?", "Compensa repousos?", "Divisor", "Autoriza jornada estendida?", "Adicional de hora extra (%)", "Empresa ativa"];
-      const operationHeaders = ["Empresa", "CNPJ", "Dias de funcionamento", "Horas de funcionamento por dia (JSON)", "Abertura", "Fechamento", "Meta padrão", "Jornada semanal referência", "Ciclo da escala (semanas)", "Fase da escala", "Regra da sugestão", "Modelo de escala", "Entrada padrão", "Saída padrão", "Intervalo padrão (min)", "Início padrão do intervalo", "Defasagem inicial (dias)", "Deslocamento semanal (dias)", "Mês dos cálculos", "Ano dos cálculos", "Feriados locais (JSON)"];
+      const operationHeaders = ["Empresa", "CNPJ", "Dias de funcionamento", "Horas de funcionamento por dia (JSON)", "Abertura", "Fechamento", "Meta padrão", "Jornada semanal referência", "Ciclo da escala (semanas)", "Fase da escala", "Regra da sugestão", "Modelo de escala", "Entrada padrão", "Saída padrão", "Intervalo padrão (min)", "Início padrão do intervalo", "Defasagem inicial (dias)", "Deslocamento semanal (dias)", "Mês dos cálculos", "Ano dos cálculos", "Feriados locais (JSON)", "Mês da visão mensal", "Ano da visão mensal", "Dias para dimensionamento", "Horas de funcionamento por dia para dimensionamento", "Postos simultâneos", "Ausências (%)", "Equipe atual para dimensionamento", "Duração do turno (h)", "Salário médio dimensionamento (R$)", "Regime tributário dimensionamento", "Encargos patronais dimensionamento (%)", "Provisões dimensionamento (%)"];
       const employeeHeaders = ["Empresa", "CNPJ", "Matrícula", "Nome", "Cargo ou equipe", "Forma de pagamento", "Salário mensal (R$)", "Jornada semanal contratual (h)", "Dias trabalhados por semana", "Horas por dia", "Minutos por dia", "Escala atual", "Turno ininterrupto de revezamento", "Intervalo (min)", "Revezamento quinzenal de domingo", "Diploma de nível superior", "Remuneração mensal total (R$)", "Média mensal de HE e outras variáveis (R$)", "Contrato com o poder público", "Semana atual (minutos JSON)", "Horários atuais por dia (JSON)", "Semanas propostas (JSON)", "Horários propostos por semana (JSON)", "Data de admissão", "Código", "Equipe / turno", "Salário base", "Dias atuais", "Entrada atual", "Saída atual", "Intervalo atual (min)", "Início intervalo atual", "Entrada proposta", "Saída proposta", "Intervalo proposto (min)", "Início intervalo proposto"];
       const companyRows = [];
       const operationRows = [];
@@ -2408,7 +2802,13 @@
           "Intervalo padrão (min)": fields.proposalBreakMinutes || "", "Início padrão do intervalo": fields.proposalBreakStart || "",
           "Defasagem inicial (dias)": fields.participantOffset || "", "Deslocamento semanal (dias)": fields.weeklyRotation || "",
           "Mês dos cálculos": fields.calculationMonth || "", "Ano dos cálculos": fields.calculationYear || "",
-          "Feriados locais (JSON)": fields.calculationLocalHolidays || "[]"
+          "Feriados locais (JSON)": fields.calculationLocalHolidays || "[]",
+          "Mês da visão mensal": fields.scaleMonth || "", "Ano da visão mensal": fields.scaleYear || "",
+          "Dias para dimensionamento": fields.dimensioningDays || "", "Horas de funcionamento por dia para dimensionamento": fields.dimensioningHours || "",
+          "Postos simultâneos": fields.dimensioningPosts || "", "Ausências (%)": fields.dimensioningAbsences || "",
+          "Equipe atual para dimensionamento": fields.dimensioningCurrentTeam || "", "Duração do turno (h)": fields.dimensioningShiftHours || "",
+          "Salário médio dimensionamento (R$)": fields.dimensioningSalary || "", "Regime tributário dimensionamento": fields.dimensioningTaxRegime || "Simples",
+          "Encargos patronais dimensionamento (%)": fields.dimensioningCharges || "", "Provisões dimensionamento (%)": fields.dimensioningProvisions || ""
         });
         (workspace.participants || []).forEach((person) => employeeRows.push({
           "Proposta inicializada": person.proposalInitialized ? "Sim" : "Não",
@@ -2958,6 +3358,20 @@
           fields.weeklyRotation = workbookNumber(workbookValue(row, ["Deslocamento semanal (dias)"])) || "1";
           fields.calculationMonth = workbookNumber(workbookValue(row, ["Mês dos cálculos", "Mês da competência"])) || fields.calculationMonth;
           fields.calculationYear = workbookNumber(workbookValue(row, ["Ano dos cálculos", "Ano da competência"])) || fields.calculationYear;
+          fields.scaleMonth = workbookNumber(workbookValue(row, ["Mês da visão mensal"])) || fields.scaleMonth;
+          fields.scaleYear = workbookNumber(workbookValue(row, ["Ano da visão mensal"])) || fields.scaleYear;
+          [
+            ["dimensioningDays", "Dias para dimensionamento"],
+            ["dimensioningHours", "Horas de funcionamento por dia para dimensionamento"],
+            ["dimensioningPosts", "Postos simultâneos"], ["dimensioningAbsences", "Ausências (%)"],
+            ["dimensioningCurrentTeam", "Equipe atual para dimensionamento"], ["dimensioningShiftHours", "Duração do turno (h)"],
+            ["dimensioningSalary", "Salário médio dimensionamento (R$)"], ["dimensioningCharges", "Encargos patronais dimensionamento (%)"],
+            ["dimensioningProvisions", "Provisões dimensionamento (%)"]
+          ].forEach(([field, header]) => {
+            const value = workbookNumber(workbookValue(row, [header]));
+            if (value !== "") fields[field] = value;
+          });
+          fields.dimensioningTaxRegime = workbookText(workbookValue(row, ["Regime tributário dimensionamento"])) || fields.dimensioningTaxRegime;
           const localHolidays = workbookText(workbookValue(row, ["Feriados locais (JSON)"]));
           if (localHolidays) fields.calculationLocalHolidays = localHolidays;
           company.workspace.operatingDays = workbookDays(workbookValue(row, ["Dias de funcionamento", "Dias da operação"]));
@@ -3252,7 +3666,9 @@
     const data = source && typeof source === "object" ? source : {};
     const allowedFields = ["openingTime", "closingTime", "minimumCoverage", "referenceHours", "cycleWeeks", "scaleTeamFilter", "scalePolicy", "scalePhase",
       "scaleTemplate", "proposalStart", "proposalEnd", "proposalBreakMinutes", "proposalBreakStart", "participantOffset", "weeklyRotation",
-      "calculationMonth", "calculationYear", "calculationLocalHolidays"]
+      "calculationMonth", "calculationYear", "calculationLocalHolidays", "scaleMonth", "scaleYear",
+      "dimensioningDays", "dimensioningHours", "dimensioningPosts", "dimensioningAbsences", "dimensioningCurrentTeam",
+      "dimensioningShiftHours", "dimensioningSalary", "dimensioningTaxRegime", "dimensioningCharges", "dimensioningProvisions"]
       .concat(DAYS.map((_, day) => "operatingHours" + day));
     const defaults = emptyWorkspace().fields;
     const fields = {};
@@ -3352,6 +3768,12 @@
       if (participants.length && (!resultExists || !$("#staleMessage").hidden)) calculate();
     }
     if (activeTab === "calculos" && hasCompany) renderPayrollCalculations();
+    if (activeTab === "escala" && hasCompany) renderScaleSupplementalViews();
+    if (activeTab === "dimensionamento" && hasCompany) {
+      participants = readPeople();
+      updateRegisteredDimensionTeamCount();
+      renderDimensioningSummary();
+    }
     window.scrollTo({ top: 0, behavior: "instant" });
   }
 
@@ -3380,6 +3802,15 @@
     if (control.dataset.action === "export-scale-pdf") { exportScalePdf(); return; }
     if (control.dataset.action === "export-calculations-xlsx") { exportPayrollXlsx(); return; }
     if (control.dataset.action === "export-calculations-pdf") { exportPayrollPdf(); return; }
+    if (control.dataset.action === "export-dimensioning-xlsx") { exportDimensioningXlsx(); return; }
+    if (control.dataset.action === "export-dimensioning-pdf") { exportDimensioningPdf(); return; }
+    if (control.dataset.action === "use-registered-dimension-team") { useRegisteredDimensionTeam(); return; }
+    if (control.dataset.action === "reset-dimensioning-provisions") {
+      $("#dimensioningProvisions").value = "19.44";
+      renderDimensioningSummary();
+      if (currentCompany()) currentCompany().workspace = captureWorkspace();
+      return;
+    }
     if (control.dataset.action === "add-local-holiday") { addLocalHoliday(); return; }
     if (control.dataset.action === "clear") { clearSimulation(true); return; }
     if (control.dataset.action === "start-5x2") {
@@ -3452,6 +3883,16 @@
 
   document.addEventListener("change", (event) => {
     const target = event.target;
+    if (target.closest("#dimensioningInputs")) {
+      renderDimensioningSummary();
+      if (currentCompany()) currentCompany().workspace = captureWorkspace();
+      return;
+    }
+    if (target.id === "scaleMonth" || target.id === "scaleYear") {
+      if (currentCompany()) currentCompany().workspace = captureWorkspace();
+      renderScaleSupplementalViews();
+      return;
+    }
     if (target.id === "calculationMonth" || target.id === "calculationYear") {
       $("#localHolidayDate").value = "";
       if (currentCompany()) currentCompany().workspace = captureWorkspace();
@@ -3462,12 +3903,14 @@
     if (target.id === "scaleTeamFilter") {
       participants = readPeople();
       renderProposalEditor();
+      renderScaleSupplementalViews();
       return;
     }
     if (target.matches("[data-proposed-schedule-field]")) {
       participants = readPeople();
       markProposalCustom(target.dataset.personId);
       syncScaleCellTime(target);
+      renderScaleSupplementalViews();
       markStale();
       return;
     }
@@ -3507,15 +3950,17 @@
       renderEmployeeRoster();
       renderCalendar();
       renderProposalEditor();
+      renderScaleSupplementalViews();
       markStale();
       return;
     }
-    if (target.matches("[data-current-day], [data-proposed-week], [data-operating-day], #scaleTemplate")) {
+    if (target.matches("[data-current-day], [data-proposed-week], [data-operating-day], #scaleTemplate, #scalePhase")) {
       participants = readPeople();
       if (target.matches("[data-proposed-week]")) markProposalCustom(target.dataset.personId);
       renderEmployeeRoster();
       renderCalendar();
       if (target.matches("[data-proposed-week], [data-operating-day]")) renderProposalEditor();
+      renderScaleSupplementalViews();
       markStale();
     }
   });
@@ -3533,8 +3978,13 @@
     }
     if (target.id === "companyCnpj") { target.value = formatCnpj(target.value); return; }
     if (!target.matches("input, select") || !target.closest("#simulador")) return;
+    if (target.closest("#dimensioningInputs")) {
+      renderDimensioningSummary();
+      return;
+    }
     if (target.closest(".participant-card")) {
       participants = readPeople();
+      updateRegisteredDimensionTeamCount();
       ensureProposalBaseline();
       renderEmployeeRoster();
       renderCalendar();
@@ -3550,12 +4000,14 @@
       else renderProposalEditor();
     }
     if (target.matches("[data-operating-hours]")) renderProposalEditor();
+    renderScaleSupplementalViews();
     markStale();
   });
 
   window.addEventListener("pagehide", resetSession);
   window.addEventListener("pageshow", (event) => { if (event.persisted) resetSession(); });
   initializeCalculationYears();
+  initializeScaleYears();
   initializeBrandImages();
   fillCompanyForm(null);
   renderParticipants();

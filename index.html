@@ -8,11 +8,11 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'none'; media-src 'none'; object-src 'none'; base-uri 'none'">
   <title>Simulador temporário de jornadas | GCONT</title>
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
-  <link rel="stylesheet" href="styles.css?v=20261214-reference-scale-19">
+  <link rel="stylesheet" href="styles.css?v=20261215-payroll-calculations-21">
   <script src="assets/vendor/xlsx.full.min.js" defer></script>
   <script src="assets/vendor/jspdf.umd.min.js" defer></script>
   <script src="assets/vendor/jspdf.plugin.autotable.min.js" defer></script>
-  <script src="app.js?v=20261214-reference-scale-19" defer></script>
+  <script src="app.js?v=20261215-payroll-calculations-21" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
@@ -247,13 +247,32 @@
 
       <section class="flow-card" id="calculos" role="tabpanel" aria-labelledby="tab-calculos" data-screen-panel="calculos" data-company-only>
         <header class="section-head section-head-spread">
-          <div class="section-heading-with-step"><div class="step-number">05</div><div>
-            <p class="eyebrow">COMPARAÇÃO DE JORNADA</p><h2 id="calculationsTitle">Cálculos</h2>
-            <p class="section-description">Horas líquidas por empregado, médias semanais e variação entre as escalas.</p>
-          </div></div>
-          <button type="button" class="button button-dark" data-action="calculate">Atualizar cálculos <span aria-hidden="true">→</span></button>
+          <div><p class="eyebrow">FOLHA E REFLEXOS</p><h2 id="calculationsTitle">Cálculos</h2></div>
+          <div class="calculation-downloads">
+            <button type="button" class="button button-dark" data-action="export-calculations-xlsx">Baixar Excel</button>
+            <button type="button" class="button button-yellow" data-action="export-calculations-pdf">Baixar PDF</button>
+          </div>
         </header>
-        <div class="section-body"><div id="calculationResults"><div class="result-empty"><span class="empty-symbol" aria-hidden="true">Σ</span><strong>Os cálculos aparecem aqui</strong><span>O diagnóstico preliminar usa os empregados. Horários e proposta liberam a comparação operacional.</span></div></div></div>
+        <div class="section-body">
+          <input id="calculationLocalHolidays" type="hidden" value="[]">
+          <div id="calculationMessage" class="action-message" role="status" hidden></div>
+          <section class="payroll-month-card" aria-labelledby="payrollMonthTitle">
+            <div class="payroll-month-heading"><div><p class="eyebrow">MÊS PARA O REFLEXO NO DSR</p><h3 id="payrollMonthTitle">Competência e feriados</h3></div></div>
+            <div class="payroll-month-controls">
+              <label class="field"><span>Mês</span><select id="calculationMonth" aria-label="Mês dos cálculos">
+                <option value="1">Janeiro</option><option value="2">Fevereiro</option><option value="3">Março</option><option value="4">Abril</option>
+                <option value="5">Maio</option><option value="6">Junho</option><option value="7">Julho</option><option value="8">Agosto</option>
+                <option value="9">Setembro</option><option value="10">Outubro</option><option value="11">Novembro</option><option value="12">Dezembro</option>
+              </select></label>
+              <label class="field"><span>Ano</span><select id="calculationYear" aria-label="Ano dos cálculos"></select></label>
+              <label class="field payroll-holiday-date"><span>Feriado local</span><input id="localHolidayDate" type="date" aria-label="Data de feriado local"></label>
+              <button type="button" class="button button-outline-dark payroll-add-holiday" data-action="add-local-holiday" disabled>Adicionar</button>
+            </div>
+            <div id="calculationHolidayChips" class="payroll-holiday-chips" aria-live="polite"></div>
+            <p id="calculationMonthSummary" class="payroll-month-summary"></p>
+          </section>
+          <div id="calculationResults"><div class="result-empty"><span class="empty-symbol" aria-hidden="true">Σ</span><strong>Os cálculos aparecem aqui</strong><span>Cadastre empregados para comparar folha mensal, horas extras e reflexos.</span></div></div>
+        </div>
       </section>
 
       <section class="flow-card" id="dimensionamento" role="tabpanel" aria-labelledby="tab-dimensionamento" data-screen-panel="dimensionamento" data-company-only>

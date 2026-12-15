@@ -381,7 +381,7 @@ body {
 }
 .header-inner { min-height: 80px; }
 .brand-full-slot { min-height: 55px; }
-.brand-full { width: min(320px, 54vw); max-height: 68px; }
+.brand-full { width: min(290px, 54vw); max-height: 64px; }
 .client-tag {
   display: inline-flex;
   align-items: center;
@@ -609,7 +609,7 @@ main { flex: 1 0 auto; padding: 22px 0 48px; }
 @media (max-width: 700px) {
   .content-width, .header-inner { width: min(100% - 28px, 1240px); }
   .header-inner { min-height: 76px; }
-  .brand-full { width: min(240px, 57vw); max-height: 60px; }
+  .brand-full { width: min(220px, 57vw); max-height: 56px; }
   .client-tag { padding: 7px 9px; font-size: 8px; }
   main { padding-top: 14px; }
   .hero-shell { grid-template-columns: 1fr; gap: 25px; padding: 28px 24px 24px; border-radius: 20px; }
@@ -955,4 +955,61 @@ main { flex: 1 0 auto; padding: 22px 0 48px; }
   .scale-defaults-grid { grid-template-columns: repeat(2, minmax(120px, 1fr)); }
   .scale-page-heading { align-items: flex-start; flex-direction: column; }
   .scale-actions .button-orange { flex-basis: 100%; }
+}
+
+.calculation-downloads { display: flex; flex-wrap: wrap; gap: 8px; }
+.payroll-month-card, .payroll-company-card, .payroll-person-card { border: 1px solid #ded8c9; border-radius: 10px; background: #fbfaf7; }
+.payroll-month-card { margin-bottom: 15px; padding: 18px 20px; }
+.payroll-month-heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.payroll-month-heading .eyebrow { margin: 0; color: #a73512; }
+.payroll-month-heading h3 { margin: 0; font-size: 15px; }
+.payroll-month-controls { display: grid; grid-template-columns: 112px 84px minmax(155px, 190px) auto; align-items: end; gap: 10px; }
+.payroll-month-controls .field { gap: 4px; }
+.payroll-month-controls .field > span { color: #42423d; font-size: 11px; font-weight: 650; }
+.payroll-month-controls select, .payroll-month-controls input { min-width: 0; min-height: 39px; padding: 7px 10px; border: 1px solid #d4d0c6; border-radius: 7px; background: #f4f2ec; color: var(--ink); }
+.payroll-add-holiday { min-height: 39px; padding: 7px 15px; }
+.payroll-add-holiday:disabled { cursor: not-allowed; opacity: .55; transform: none; box-shadow: none; }
+.payroll-holiday-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.payroll-holiday-chip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 10px; border-radius: 999px; background: #e7f0f5; color: #225d82; font-size: 10px; font-weight: 700; }
+.payroll-holiday-chip button { display: inline-grid; width: 18px; height: 18px; place-items: center; padding: 0; border: 0; border-radius: 50%; background: transparent; color: #225d82; font-size: 15px; line-height: 1; }
+.payroll-holiday-chip button:hover { background: rgba(34,93,130,.12); }
+.payroll-month-summary { margin: 8px 0 0; color: #314c61; font-size: 12px; }
+.payroll-period-title { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 5px 2px 12px; }
+.payroll-period-title h3 { margin: 0; font-size: 18px; }
+.payroll-period-title > span { color: var(--muted); font-size: 12px; font-weight: 650; }
+.payroll-company-card { margin-bottom: 15px; padding: 17px 20px 15px; }
+.payroll-section-heading h3 { margin: 0 0 9px; font-size: 15px; }
+.payroll-table-scroll { border: 0; border-radius: 0; }
+.payroll-table { width: 100%; min-width: 600px; border-collapse: collapse; color: #183348; font-size: 12px; }
+.payroll-table th, .payroll-table td { padding: 9px 10px; border-bottom: 1px solid #ded8c9; }
+.payroll-table thead th { color: #53616c; font-size: 10px; font-weight: 650; text-align: right; white-space: nowrap; }
+.payroll-table thead th:first-child { width: 48%; text-align: left; }
+.payroll-table tbody th { font-weight: 500; text-align: left; }
+.payroll-table tbody td { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.payroll-table tbody tr:last-child th, .payroll-table tbody tr:last-child td { border-bottom: 0; }
+.payroll-note, .payroll-legal-note { margin: 9px 0 0; color: #405a6e; font-size: 11px; line-height: 1.55; }
+.payroll-legal-note { margin-top: 16px; }
+.payroll-legal-note a { color: #225d82; text-decoration-thickness: 1px; text-underline-offset: 2px; }
+.payroll-employee-list { display: grid; gap: 10px; }
+.payroll-person-card { overflow: hidden; padding: 0 19px; background: #fbfaf7; }
+.payroll-person-card > summary { display: flex; align-items: baseline; gap: 4px; min-height: 45px; padding: 10px 0; color: #17344a; cursor: pointer; }
+.payroll-person-card > summary { list-style: none; }
+.payroll-person-card > summary::-webkit-details-marker { display: none; }
+.payroll-person-card > summary::before { content: "▶"; margin-right: 7px; color: #20201c; font-size: 10px; }
+.payroll-person-card[open] > summary::before { content: "▼"; }
+.payroll-person-card > summary strong { color: #162d40; font-size: 14px; }
+.payroll-person-card > summary span { color: #405a6e; font-size: 13px; }
+.payroll-person-card[open] > summary { border-bottom: 1px solid #ded8c9; }
+.payroll-person-body { padding: 9px 0 13px; }
+.payroll-person-meta, .payroll-person-dsr { margin: 8px 0 0; color: #405a6e; font-size: 11px; }
+.payroll-person-dsr { font-size: 12px; }
+@media (max-width: 700px) {
+  .calculation-downloads { width: 100%; }
+  .payroll-month-controls { grid-template-columns: minmax(0, 1fr) minmax(88px, .7fr); }
+  .payroll-holiday-date { grid-column: 1 / 2; }
+  .payroll-add-holiday { grid-column: 2 / 3; }
+  .payroll-month-card, .payroll-company-card { padding-inline: 14px; }
+  .payroll-person-card { padding-inline: 14px; }
+  .payroll-person-card > summary { position: relative; display: block; padding-left: 19px; }
+  .payroll-person-card > summary::before { position: absolute; left: 0; top: 15px; }
 }

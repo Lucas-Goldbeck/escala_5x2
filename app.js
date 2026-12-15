@@ -3,6 +3,12 @@
 
   const DAYS = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"];
   const DAY_FULL = ["segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado", "domingo"];
+  const MONTH_NAMES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
+  const NATIONAL_HOLIDAYS = {
+    "01-01": "Confraternização Universal", "04-21": "Tiradentes", "05-01": "Dia do Trabalho",
+    "09-07": "Independência do Brasil", "10-12": "Nossa Senhora Aparecida", "11-02": "Finados",
+    "11-15": "Proclamação da República", "11-20": "Consciência Negra", "12-25": "Natal"
+  };
   const $ = (selector, root = document) => root.querySelector(selector);
   const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
   let companies = [];
@@ -120,10 +126,12 @@
   }
 
   function emptyWorkspace() {
+    const now = new Date();
     const fields = {
       openingTime: "", closingTime: "", minimumCoverage: "", referenceHours: "", proposalStart: "", proposalEnd: "",
       proposalBreakMinutes: "90", proposalBreakStart: "", scaleTeamFilter: "all", scalePolicy: "hours", scalePhase: "42",
-      cycleWeeks: "6", scaleTemplate: "5x2", participantOffset: "0", weeklyRotation: "1"
+      cycleWeeks: "6", scaleTemplate: "5x2", participantOffset: "0", weeklyRotation: "1",
+      calculationMonth: String(now.getMonth() + 1), calculationYear: String(now.getFullYear()), calculationLocalHolidays: "[]"
     };
     DAYS.forEach((_, day) => { fields["operatingHours" + day] = ""; });
     return { fields, operatingDays: [0, 1, 2, 3, 4, 5], targets: [], participants: [], nextPerson: 1 };
@@ -211,9 +219,10 @@
   function captureWorkspace() {
     const fieldIds = ["openingTime", "closingTime", "minimumCoverage", "referenceHours", "cycleWeeks", "scaleTeamFilter", "scalePolicy", "scalePhase",
       "scaleTemplate", "proposalStart", "proposalEnd", "proposalBreakMinutes", "proposalBreakStart",
-      "participantOffset", "weeklyRotation"].concat(DAYS.map((_, day) => "operatingHours" + day));
+      "participantOffset", "weeklyRotation", "calculationMonth", "calculationYear", "calculationLocalHolidays"]
+      .concat(DAYS.map((_, day) => "operatingHours" + day));
     const fields = {};
-    fieldIds.forEach((id) => { fields[id] = $("#" + id).value; });
+    fieldIds.forEach((id) => { const input = $("#" + id); fields[id] = input ? input.value : ""; });
     return {
       fields,
       operatingDays: $$("[data-operating-day]:checked").map((input) => Number(input.dataset.operatingDay)),
@@ -228,7 +237,9 @@
     editingPersonOriginal = null;
     const data = workspace || emptyWorkspace();
     const fields = { ...emptyWorkspace().fields, ...(data.fields || {}) };
+    addCalculationYearOption(fields.calculationYear);
     Object.keys(fields).forEach((id) => { if ($("#" + id)) $("#" + id).value = fields[id]; });
+    $("#localHolidayDate").value = "";
     activeScaleWeek = 0;
     $$('[data-operating-hours]').forEach((input) => { input.value = fields["operatingHours" + input.dataset.operatingHours] || ""; });
     $$('[data-operating-day]').forEach((input) => {
@@ -1505,37 +1516,336 @@
       "</tr></thead><tbody>" + rows + "</tbody></table></div>";
   }
 
-  function renderCalculationSummary(config) {
+  function addCalculationYearOption(year) {
+    const select = $("#calculationYear");
+    if (!select || !year || Array.from(select.options).some((option) => option.value === String(year))) return;
+    const option = document.createElement("option");
+    option.value = String(year);
+    option.textContent = String(year);
+    select.add(option);
+    Array.from(select.options).sort((a, b) => Number(a.value) - Number(b.value)).forEach((item) => select.add(item));
+  }
+
+  function initializeCalculationYears() {
+    const select = $("#calculationYear");
+    if (!select) return;
+    const currentYear = new Date().getFullYear();
+    select.innerHTML = Array.from({ length: 11 }, (_, index) => currentYear - 5 + index)
+      .map((year) => '<option value="' + year + '">' + year + "</option>").join("");
+  }
+
+  function calculationPeriod() {
+    const now = new Date();
+    const month = Math.max(1, Math.min(12, Number($("#calculationMonth")?.value) || now.getMonth() + 1));
+    const year = Math.max(1900, Number($("#calculationYear")?.value) || now.getFullYear());
+    return { month, year, days: new Date(year, month, 0).getDate() };
+  }
+
+  function localHolidayDates() {
+    try {
+      const value = JSON.parse($("#calculationLocalHolidays")?.value || "[]");
+      return Array.isArray(value) ? Array.from(new Set(value.filter((date) => /^\d{4}-\d{2}-\d{2}$/.test(date)))) : [];
+    } catch (_) { return []; }
+  }
+
+  function periodHolidayList(period) {
+    const holidays = [];
+    Object.keys(NATIONAL_HOLIDAYS).forEach((monthDay) => {
+      const [month, day] = monthDay.split("-").map(Number);
+      if (month === period.month) holidays.push({ date: period.year + "-" + String(month).padStart(2, "0") + "-" + String(day).padStart(2, "0"), name: NATIONAL_HOLIDAYS[monthDay], local: false });
+    });
+    localHolidayDates().forEach((date) => {
+      if (Number(date.slice(5, 7)) === period.month && Number(date.slice(0, 4)) === period.year && !holidays.some((holiday) => holiday.date === date)) {
+        holidays.push({ date, name: "Feriado local", local: true });
+      }
+    });
+    return holidays.sort((a, b) => a.date.localeCompare(b.date));
+  }
+
+  function formatShortDate(isoDate) {
+    const [year, month, day] = isoDate.split("-");
+    return day + "/" + month + "/" + year;
+  }
+
+  function payrollCalendarSummary(period, holidays) {
+    const restDates = new Set(holidays.map((holiday) => holiday.date));
+    let sundays = 0;
+    for (let day = 1; day <= period.days; day += 1) {
+      const date = new Date(period.year, period.month - 1, day);
+      if (date.getDay() === 0) {
+        sundays += 1;
+        restDates.add(period.year + "-" + String(period.month).padStart(2, "0") + "-" + String(day).padStart(2, "0"));
+      }
+    }
+    const restCount = restDates.size;
+    return { usefulDays: period.days - restCount, restCount, sundays };
+  }
+
+  function payrollDivisor(weeklyHours, person, company) {
+    const contract = number(person.contractualWeeklyHours);
+    const referenceHours = weeklyHours > 0 ? Math.min(weeklyHours, contract && contract > 0 ? contract : weeklyHours) : contract;
+    if (!referenceHours || referenceHours <= 0) return null;
+    const calculated = Math.round(referenceHours * 5);
+    const companyDivisor = company && Number(company.divisor) > 0 ? Number(company.divisor) : null;
+    return companyDivisor ? Math.min(calculated, companyDivisor) : calculated;
+  }
+
+  function buildPayrollRecords(calendar) {
     const company = currentCompany();
-    const divisor = company && Number(company.divisor) > 0 ? Number(company.divisor) : null;
-    const premium = company ? Number(company.overtimePremium) || 0 : 0;
-    const rows = participants.map((person) => {
-      const current = weeklyHours(person, "current", config.currentSchedules, config.weeks);
-      const proposed = weeklyHours(person, "proposed", config.proposedSchedules, config.weeks);
-      const salary = number(person.salary);
+    const configuredPremium = company ? number(company.overtimePremium) : null;
+    const premium = configuredPremium == null ? 50 : Math.max(0, configuredPremium);
+    const period = calculationPeriod();
+    const monthCalendar = calendar || payrollCalendarSummary(period, periodHolidayList(period));
+    return participants.map((person) => {
+      const weekMinutes = employeeWeekMinutes(person);
+      const weeklyHours = employeeWeeklyHours(person, weekMinutes);
       const isHourly = person.payBasis === "Horista" || person.payBasis === "Por hora";
-      const hourlyBase = salary == null ? null : isHourly ? salary : (divisor ? salary / divisor : null);
-      const overtimeHour = hourlyBase == null ? null : hourlyBase * (1 + premium / 100);
-      return "<tr><th scope=\"row\"><strong>" + escapeHtml(person.name || person.code) + "</strong><span>" +
-        escapeHtml(person.code) + "</span></th><td>" + formatNumber(current) + " h</td><td>" +
-        formatNumber(proposed) + " h</td><td class=\"" + (proposed > current ? "delta-up" : proposed < current ? "delta-down" : "") + "\">" +
-        (proposed > current ? "+" : "") + formatNumber(proposed - current) + " h</td><td>" +
-        (salary == null ? "—" : formatCurrency(salary) + " / " + (isHourly ? "h" : "mês")) + "</td><td>" +
-        (number(person.monthlyCompensation) == null ? "—" : formatCurrency(number(person.monthlyCompensation))) + "</td><td>" +
-        (number(person.averageOvertime) == null ? "—" : formatCurrency(number(person.averageOvertime))) + "</td><td>" +
-        (hourlyBase == null ? "—" : formatCurrency(hourlyBase) + "/h") + "</td><td>" +
-        (overtimeHour == null ? "—" : formatCurrency(overtimeHour) + "/h") + "</td></tr>";
+      const salary = number(person.salary);
+      const monthlyBase = isHourly ? null : salary;
+      const hourlyBase = isHourly ? salary : null;
+      const currentMonthlySalary = isHourly
+        ? (hourlyBase == null ? null : hourlyBase * weeklyHours * 52 / 12)
+        : monthlyBase;
+      const monthlyVariables = number(person.averageOvertime);
+      const scenarios = [
+        { key: "today", label: "Hoje", cap: weeklyHours },
+        { key: "phase1", label: "Fase 1 (42h)", cap: 42 },
+        { key: "phase2", label: "Fase 2 (40h)", cap: 40 }
+      ].map((scenario) => {
+        const scenarioHours = Math.min(weeklyHours, scenario.cap);
+        const divisor = isHourly ? null : payrollDivisor(scenarioHours, person, company);
+        const base = isHourly ? hourlyBase : monthlyBase != null && divisor ? monthlyBase / divisor : null;
+        const monthlyExtraHours = scenario.key === "today" ? 0 : Math.max(0, weeklyHours - scenario.cap) * 5;
+        const overtimeRate = base == null ? null : base * (1 + premium / 100);
+        const overtimeCost = monthlyExtraHours === 0 ? 0 : overtimeRate == null ? null : overtimeRate * monthlyExtraHours;
+        return {
+          ...scenario, hours: scenarioHours, divisor, hourlyBase: base, overtimeRate,
+          monthlySalary: currentMonthlySalary, monthlyExtraHours, overtimeCost,
+          dsrEstimate: monthlyVariables == null || monthCalendar.usefulDays <= 0
+            ? null : monthlyVariables * monthCalendar.restCount / monthCalendar.usefulDays
+        };
+      });
+      return {
+        id: person.id, code: person.code || "", name: person.name || person.code || "Empregado",
+        role: person.role || person.team || "", payBasis: isHourly ? "Horista" : "Mensalista", currentScale: person.currentScale || "—",
+        weeklyHours, monthlyBase, currentMonthlySalary, monthlyVariables, scenarios
+      };
+    });
+  }
+
+  function payrollMoney(value) { return value == null || !Number.isFinite(value) ? "—" : formatCurrency(value); }
+  function payrollHours(value) { return Number.isFinite(value) ? formatNumber(value, 2) + "h" : "—"; }
+  function payrollTotal(records, scenarioIndex, key) {
+    const values = records.map((record) => record.scenarios[scenarioIndex][key]).filter(Number.isFinite);
+    return values.length ? values.reduce((sum, value) => sum + value, 0) : null;
+  }
+
+  function payrollScenarioTable(records, aggregate) {
+    const scenarios = [0, 1, 2].map((index) => records[0]?.scenarios[index]).filter(Boolean);
+    const configuredPremium = number(currentCompany()?.overtimePremium);
+    const premiumLabel = configuredPremium == null ? 50 : configuredPremium;
+    const distinctCurrentHours = new Set(records.map((record) => Number(record.weeklyHours.toFixed(2))));
+    const headers = scenarios.map((scenario) => "<th scope=\"col\">" + escapeHtml(scenario.label) +
+      (scenario.key === "today" ? " (" + (aggregate && distinctCurrentHours.size > 1 ? "jornada informada" : formatNumber(records[0].weeklyHours) + "h") + ")" : "") + "</th>").join("");
+    const valueFor = (scenario, key) => {
+      if (key === "divisor") return scenario.divisor == null ? "Não se aplica" : formatNumber(scenario.divisor, 0);
+      if (key === "hourlyBase" || key === "overtimeRate") return payrollMoney(scenario[key]);
+      if (key === "monthlySalary" || key === "overtimeCost" || key === "dsrEstimate") return payrollMoney(scenario[key]);
+      if (key === "monthlyExtraHours") return payrollHours(scenario[key]);
+      return "—";
+    };
+    const rows = aggregate
+      ? [
+        ["Folha mensal estimada (salários)", "monthlySalary", payrollMoney],
+        ["Se mantiver a jornada atual: horas extras/mês", "monthlyExtraHours", payrollHours],
+        ["Se mantiver a jornada atual: custo mensal (sem reflexos)", "overtimeCost", payrollMoney]
+      ].map(([label, key, format]) => {
+        const values = scenarios.map((scenario, index) => {
+          const valuesForScenario = records.map((record) => record.scenarios[index][key]);
+          const known = valuesForScenario.filter((value) => Number.isFinite(value));
+          return known.length ? format(known.reduce((sum, value) => sum + value, 0)) : "—";
+        });
+        return "<tr><th scope=\"row\">" + label + "</th>" + values.map((value) => "<td>" + value + "</td>").join("") + "</tr>";
+      }).join("")
+      : [
+        ["Divisor", "divisor"], ["Valor-hora", "hourlyBase"], ["Salário mensal", "monthlySalary"],
+        ["Hora extra (" + escapeHtml(String(premiumLabel)) + "%)", "overtimeRate"],
+        ["Se mantiver a jornada: HE/mês", "monthlyExtraHours"], ["Se mantiver a jornada: custo/mês", "overtimeCost"]
+      ].map(([label, key]) => "<tr><th scope=\"row\">" + label + "</th>" + scenarios.map((scenario) => "<td>" + valueFor(scenario, key) + "</td>").join("") + "</tr>").join("");
+    return '<div class="table-scroll payroll-table-scroll"><table class="payroll-table"><thead><tr><th scope="col"></th>' + headers +
+      "</tr></thead><tbody>" + rows + "</tbody></table></div>";
+  }
+
+  function renderPayrollCalculations() {
+    const result = $("#calculationResults");
+    if (!result) return;
+    participants = readPeople();
+    const company = currentCompany();
+    if (!company) return;
+    $("#calculationsTitle").textContent = "Cálculos · " + company.name;
+    const period = calculationPeriod();
+    const holidays = periodHolidayList(period);
+    const calendar = payrollCalendarSummary(period, holidays);
+    const dateInput = $("#localHolidayDate");
+    if (dateInput) {
+      dateInput.min = period.year + "-" + String(period.month).padStart(2, "0") + "-01";
+      dateInput.max = period.year + "-" + String(period.month).padStart(2, "0") + "-" + String(period.days).padStart(2, "0");
+      const addButton = $('[data-action="add-local-holiday"]');
+      if (addButton) addButton.disabled = !dateInput.value;
+    }
+    const chips = $("#calculationHolidayChips");
+    if (chips) chips.innerHTML = holidays.map((holiday) => '<span class="payroll-holiday-chip">' +
+      escapeHtml(formatShortDate(holiday.date) + " · " + holiday.name) + (holiday.local
+        ? '<button type="button" data-remove-holiday="' + escapeHtml(holiday.date) + '" aria-label="Remover feriado de ' + escapeHtml(formatShortDate(holiday.date)) + '">×</button>' : "") + "</span>").join("");
+    const monthSummary = $("#calculationMonthSummary");
+    if (monthSummary) monthSummary.textContent = period.days + " dias · " + calendar.usefulDays + " úteis e " + calendar.restCount + " domingos e feriados";
+
+    const records = buildPayrollRecords(calendar);
+    if (!records.length) {
+      result.innerHTML = '<div class="result-empty"><span class="empty-symbol" aria-hidden="true">Σ</span><strong>Nenhum empregado nesta empresa</strong><span>Cadastre ou importe empregados na aba Empregados para gerar o resumo da folha.</span></div>';
+      return;
+    }
+    const missingSalaryCount = records.filter((record) => record.currentMonthlySalary == null).length;
+    const aggregateDsr = [0, 1, 2].map((index) => {
+      const values = records.map((record) => record.scenarios[index].dsrEstimate).filter(Number.isFinite);
+      return values.length ? values.reduce((sum, value) => sum + value, 0) : null;
+    });
+    const hasVariables = records.some((record) => record.monthlyVariables != null);
+    const aggregateNote = hasVariables
+      ? "Reflexo mensal estimado no DSR pela competência (média de variáveis ÷ dias úteis × domingos e feriados): " + payrollMoney(aggregateDsr[0]) + ". O custo das horas extras projetadas não inclui esse reflexo."
+      : "Sem variáveis informadas: não há reflexo estimado no DSR.";
+    const totalHeader = '<div class="payroll-section-heading"><h3>Total da empresa · ' + records.length + " empregado(s)</h3></div>";
+    const employeeCards = records.map((record, index) => {
+      const variableNote = record.monthlyVariables != null
+        ? "DSR mensal estimado pela competência: " + payrollMoney(record.scenarios[0].dsrEstimate) + " (média de variáveis ÷ " + calendar.usefulDays + " dias úteis × " + calendar.restCount + " domingos e feriados)."
+        : "Sem variáveis informadas: não há reflexo no DSR.";
+      const title = '<strong>' + escapeHtml(record.name) + '</strong><span> · ' + escapeHtml(record.payBasis) + " " +
+        payrollMoney(record.currentMonthlySalary) + " · " + formatNumber(record.weeklyHours) + "h" + (record.currentScale !== "—" ? " · " + escapeHtml(record.currentScale) : "") + "</span>";
+      return '<details class="payroll-person-card"' + (index === 0 ? " open" : "") + "><summary>" + title +
+        '</summary><div class="payroll-person-body">' + payrollScenarioTable([record], false) +
+        '<p class="payroll-person-meta">' + (record.code ? "Matrícula/código: " + escapeHtml(record.code) + " · " : "") +
+        (record.role ? escapeHtml(record.role) + " · " : "") + "Jornada atual: " + formatNumber(record.weeklyHours) + "h semanais." +
+        (record.payBasis === "Horista" ? " Valor-hora informado; divisor não aplicável." : " Divisores calculados pela jornada semanal informada.") + "</p>" +
+        '<p class="payroll-person-dsr">' + escapeHtml(variableNote) + "</p></div></details>";
     }).join("");
-    const currentTotal = participants.reduce((sum, person) => sum + (weeklyHours(person, "current", config.currentSchedules, config.weeks) || 0), 0);
-    const proposedTotal = participants.reduce((sum, person) => sum + (weeklyHours(person, "proposed", config.proposedSchedules, config.weeks) || 0), 0);
-    const delta = proposedTotal - currentTotal;
-    return '<div class="result-calc-grid"><article class="result-calc-card"><span>Total atual</span><strong>' + formatNumber(currentTotal) +
-      ' h/sem.</strong><small>Soma das horas líquidas cadastradas</small></article><article class="result-calc-card"><span>Total proposto</span><strong>' +
-      formatNumber(proposedTotal) + ' h/sem.</strong><small>Média semanal no ciclo</small></article><article class="result-calc-card"><span>Variação</span><strong class="' +
-      (delta > 0 ? "delta-up" : delta < 0 ? "delta-down" : "") + '">' + (delta > 0 ? "+" : "") + formatNumber(delta) +
-      ' h</strong><small>Proposta menos jornada atual</small></article></div><div class="table-scroll"><table class="calculation-table"><thead><tr>' +
-      '<th>Empregado</th><th>Jornada atual</th><th>Proposta</th><th>Variação</th><th>Salário informado</th><th>Remuneração mensal total</th><th>Média mensal HE e variáveis</th><th>Valor hora de referência</th><th>Hora extra estimada</th>' +
-      "</tr></thead><tbody>" + rows + "</tbody></table></div><p class=\"calculation-note\">Valores-hora são aritmética informativa: salário mensal dividido pelo divisor informado pela empresa, ou valor cadastrado por hora. A hora extra usa o percentual informado. A página não determina horas extras devidas nem substitui a conferência da norma coletiva.</p>";
+    result.innerHTML = '<section class="payroll-company-card">' + totalHeader + payrollScenarioTable(records, true) +
+      '<p class="payroll-note">' + escapeHtml(aggregateNote) + "</p>" + (missingSalaryCount
+        ? '<p class="payroll-note">' + missingSalaryCount + " empregado(s) sem salário informado; a folha e os custos disponíveis são somados com os valores preenchidos.</p>" : "") +
+      '</section><div class="payroll-employee-list" aria-label="Cálculos por empregado">' + employeeCards + "</div>" +
+      '<p class="payroll-legal-note">Estimativas aritméticas sem encargos e sem reflexos incluídos nos custos. O DSR mensal desta tela segue a proporção de domingos e feriados por dias úteis da competência, para reproduzir o método de referência; a Portaria MTE nº 2.041/2026, art. 11, § 7º, descreve o reflexo das parcelas variáveis como um sexto do total apurado na semana, portanto confira a metodologia aplicável antes de usar o valor. Divisores de referência: 220 (44h), 210 (42h) e 200 (40h), sujeitos às condições mais favoráveis e ao instrumento coletivo. <a href="https://planalto.gov.br/ccivil_03/_ato2023-2026/2026/decreto/d13173.htm" target="_blank" rel="noopener noreferrer">Decreto 13.173/2026, art. 5º</a> · <a href="https://www.gov.br/trabalho-e-emprego/pt-br/assuntos/legislacao/portarias-1/portarias-vigentes-3/Portaria2041de19denovembrode2026.pdf#page=5" target="_blank" rel="noopener noreferrer">Portaria MTE 2.041/2026, art. 11</a>.</p>';
+    return records;
+  }
+
+  function addLocalHoliday() {
+    const input = $("#localHolidayDate");
+    const date = input && input.value;
+    const period = calculationPeriod();
+    if (!date) return setMessage("calculationMessage", "Escolha a data do feriado local.", "error");
+    if (Number(date.slice(0, 4)) !== period.year || Number(date.slice(5, 7)) !== period.month) {
+      return setMessage("calculationMessage", "A data precisa estar dentro do mês e do ano selecionados.", "error");
+    }
+    const dates = localHolidayDates();
+    if (!dates.includes(date)) dates.push(date);
+    $("#calculationLocalHolidays").value = JSON.stringify(dates.sort());
+    input.value = "";
+    if (currentCompany()) currentCompany().workspace = captureWorkspace();
+    setMessage("calculationMessage", "Feriado local adicionado à competência.", "success");
+    renderPayrollCalculations();
+  }
+
+  function removeLocalHoliday(date) {
+    $("#calculationLocalHolidays").value = JSON.stringify(localHolidayDates().filter((item) => item !== date));
+    if (currentCompany()) currentCompany().workspace = captureWorkspace();
+    renderPayrollCalculations();
+  }
+
+  function exportPayrollXlsx() {
+    if (!window.XLSX) return setMessage("calculationMessage", "A biblioteca de planilhas não foi carregada. Atualize a página e tente novamente.", "error");
+    const records = renderPayrollCalculations() || buildPayrollRecords();
+    if (!records.length) return setMessage("calculationMessage", "Cadastre ao menos um empregado para exportar os cálculos.", "error");
+    const company = currentCompany();
+    const period = calculationPeriod();
+    const holidays = periodHolidayList(period);
+    const scenarioRows = records.flatMap((record) => record.scenarios.map((scenario) => ({
+      "Empresa": company.name, "Competência": MONTH_NAMES[period.month - 1] + "/" + period.year,
+      "Matrícula": record.code, "Empregado": record.name, "Cargo/equipe": record.role,
+      "Forma de pagamento": record.payBasis, "Escala atual": record.currentScale,
+      "Jornada atual (h/semana)": record.weeklyHours, "Cenário": scenario.label,
+      "Divisor": scenario.divisor == null ? "Não se aplica" : scenario.divisor,
+      "Salário mensal estimado (R$)": scenario.monthlySalary,
+      "Valor-hora (R$)": scenario.hourlyBase, "Hora extra (R$)": scenario.overtimeRate,
+      "Horas extras projetadas/mês": scenario.monthlyExtraHours, "Custo mensal HE sem reflexos (R$)": scenario.overtimeCost,
+      "Reflexo estimado DSR (R$)": scenario.dsrEstimate
+    })));
+    const totalRows = [
+      ["Folha mensal estimada (salários)", "monthlySalary"],
+      ["Horas extras projetadas/mês", "monthlyExtraHours"],
+      ["Custo mensal HE sem reflexos (R$)", "overtimeCost"],
+      ["Reflexo estimado DSR (R$)", "dsrEstimate"]
+    ].map(([indicator, key]) => ({
+      "Indicador": indicator, "Hoje": payrollTotal(records, 0, key),
+      "Fase 1 (42h)": payrollTotal(records, 1, key), "Fase 2 (40h)": payrollTotal(records, 2, key)
+    }));
+    const monthDays = Array.from({ length: period.days }, (_, index) => {
+      const date = period.year + "-" + String(period.month).padStart(2, "0") + "-" + String(index + 1).padStart(2, "0");
+      const holiday = holidays.find((item) => item.date === date);
+      return { "Data": formatShortDate(date), "Tipo": holiday ? holiday.name : new Date(period.year, period.month - 1, index + 1).getDay() === 0 ? "Domingo" : "Dia útil" };
+    });
+    try {
+      const workbook = window.XLSX.utils.book_new();
+      addWorkbookSheet(workbook, "Totais", totalRows, ["Indicador", "Hoje", "Fase 1 (42h)", "Fase 2 (40h)"]);
+      addWorkbookSheet(workbook, "Empregados", scenarioRows, ["Empresa", "Competência", "Matrícula", "Empregado", "Cargo/equipe", "Forma de pagamento", "Escala atual", "Jornada atual (h/semana)", "Cenário", "Divisor", "Salário mensal estimado (R$)", "Valor-hora (R$)", "Hora extra (R$)", "Horas extras projetadas/mês", "Custo mensal HE sem reflexos (R$)", "Reflexo estimado DSR (R$)"]);
+      addWorkbookSheet(workbook, "Calendário", monthDays, ["Data", "Tipo"]);
+      const slug = normalizedHeader(company.name).replace(/\s+/g, "-").slice(0, 40) || "empresa";
+      window.XLSX.writeFile(workbook, "gcont-calculos-" + slug + "-" + period.year + "-" + String(period.month).padStart(2, "0") + ".xlsx", { compression: true });
+      setMessage("calculationMessage", "Resumo da competência exportado para Excel.", "success");
+    } catch (error) {
+      setMessage("calculationMessage", "Não foi possível gerar o Excel: " + (error.message || "erro inesperado"), "error");
+    }
+  }
+
+  function exportPayrollPdf() {
+    const PdfConstructor = window.jspdf && window.jspdf.jsPDF;
+    if (!PdfConstructor) return setMessage("calculationMessage", "A biblioteca de PDF não foi carregada. Atualize a página e tente novamente.", "error");
+    const records = renderPayrollCalculations() || buildPayrollRecords();
+    if (!records.length) return setMessage("calculationMessage", "Cadastre ao menos um empregado para exportar os cálculos.", "error");
+    const company = currentCompany();
+    const period = calculationPeriod();
+    try {
+      const doc = new PdfConstructor({ orientation: "landscape", unit: "mm", format: "a4" });
+      doc.setFillColor(17, 17, 16);
+      doc.rect(0, 0, 297, 25, "F");
+      doc.setTextColor(250, 211, 43);
+      doc.setFontSize(14);
+      doc.text("GCONT · CÁLCULOS", 14, 11);
+      doc.setTextColor(255, 255, 255);
+      doc.setFontSize(10);
+      doc.text(company.name + " · " + MONTH_NAMES[period.month - 1] + " de " + period.year, 14, 19);
+      const totalRows = [
+        ["Folha mensal estimada (salários)", "monthlySalary"],
+        ["Horas extras projetadas/mês", "monthlyExtraHours"],
+        ["Custo mensal HE sem reflexos", "overtimeCost"]
+      ].map(([label, key]) => [label, key, payrollTotal(records, 0, key), payrollTotal(records, 1, key), payrollTotal(records, 2, key)]);
+      doc.autoTable({ startY: 32, head: [["Total da empresa", "Hoje", "Fase 1 (42h)", "Fase 2 (40h)"]], body: totalRows.map(([label, key, ...values]) => [label, ...values.map((value) => value == null ? "—" : key === "monthlyExtraHours" ? payrollHours(value) : payrollMoney(value))]),
+        theme: "grid", margin: { left: 12, right: 12 }, styles: { font: "helvetica", fontSize: 8, cellPadding: 2 },
+        headStyles: { fillColor: [17, 17, 16], textColor: [250, 211, 43], fontStyle: "bold" }, alternateRowStyles: { fillColor: [248, 248, 244] } });
+      const summary = records.map((record) => [record.name, formatNumber(record.weeklyHours) + "h", ...record.scenarios.map((scenario) => payrollMoney(scenario.monthlySalary)), ...record.scenarios.map((scenario) => payrollMoney(scenario.overtimeCost))]);
+      doc.autoTable({ startY: doc.lastAutoTable.finalY + 8, head: [["Empregado", "Hoje", "Folha Hoje", "Folha Fase 1", "Folha Fase 2", "HE Hoje", "HE Fase 1", "HE Fase 2"]], body: summary,
+        theme: "grid", margin: { left: 12, right: 12 }, styles: { font: "helvetica", fontSize: 8, cellPadding: 2 },
+        headStyles: { fillColor: [17, 17, 16], textColor: [250, 211, 43], fontStyle: "bold" }, alternateRowStyles: { fillColor: [248, 248, 244] } });
+      const detailRows = records.flatMap((record) => record.scenarios.map((scenario) => [record.name, scenario.label,
+        scenario.divisor == null ? "—" : String(scenario.divisor), payrollMoney(scenario.hourlyBase), payrollMoney(scenario.overtimeRate),
+        payrollHours(scenario.monthlyExtraHours), payrollMoney(scenario.overtimeCost), payrollMoney(scenario.dsrEstimate)]));
+      doc.autoTable({ startY: doc.lastAutoTable.finalY + 8,
+        head: [["Empregado", "Cenário", "Divisor", "Valor-hora", "Hora extra", "HE/mês", "Custo sem reflexos", "DSR estimado"]], body: detailRows,
+        theme: "grid", margin: { left: 12, right: 12 }, styles: { font: "helvetica", fontSize: 7, cellPadding: 1.8 },
+        headStyles: { fillColor: [17, 17, 16], textColor: [250, 211, 43], fontStyle: "bold" }, alternateRowStyles: { fillColor: [248, 248, 244] } });
+      const slug = normalizedHeader(company.name).replace(/\s+/g, "-").slice(0, 40) || "empresa";
+      doc.save("gcont-calculos-" + slug + "-" + period.year + "-" + String(period.month).padStart(2, "0") + ".pdf");
+      setMessage("calculationMessage", "Resumo da competência exportado para PDF.", "success");
+    } catch (error) {
+      setMessage("calculationMessage", "Não foi possível gerar o PDF: " + (error.message || "erro inesperado"), "error");
+    }
   }
 
   function demandHoursFor(config) {
@@ -1899,7 +2209,7 @@
         '<p>O diagnóstico dos empregados já está pronto. Para calcular cobertura por horário e comparar uma nova proposta, complete os dados da aba Escala.</p>' +
         (pendingList ? "<ul>" + pendingList + "</ul>" + morePending : "") +
         '<button type="button" class="button button-yellow" data-open-tab="escala">Abrir operação e escala</button></div>';
-      $("#calculationResults").innerHTML = operationalNote;
+      renderPayrollCalculations();
       $("#dimensioningResults").innerHTML = operationalNote;
       renderChecklist();
       say("Diagnóstico preliminar gerado com os dados dos empregados.");
@@ -1920,14 +2230,14 @@
       resultExists = true;
       $("#resultMessage").textContent = "Ainda faltam dados obrigatórios. Corrija os itens listados e calcule novamente.";
       $("#resultMessage").hidden = false;
-      $("#calculationResults").innerHTML = '<div class="validation-panel"><h3>Dados incompletos</h3><p>Corrija os itens do diagnóstico para atualizar os cálculos.</p></div>';
+      renderPayrollCalculations();
       $("#dimensioningResults").innerHTML = '<div class="validation-panel"><h3>Dados incompletos</h3><p>Corrija os itens do diagnóstico para atualizar o dimensionamento.</p></div>';
       renderChecklist();
       say("Faltam dados para calcular a simulação.");
       return;
     }
     $("#results").innerHTML = renderEmployeeDiagnostic() + renderResults(config);
-    $("#calculationResults").innerHTML = renderCalculationSummary(config);
+    renderPayrollCalculations();
     $("#dimensioningResults").innerHTML = renderDimensioningSummary(config);
     $("#results").hidden = false;
     $("#resultEmpty").hidden = true;
@@ -1955,11 +2265,16 @@
     $("#resultEmpty").hidden = false;
     $("#staleMessage").hidden = true;
     $("#resultMessage").hidden = true;
-    $("#calculationResults").innerHTML = '<div class="result-empty"><span class="empty-symbol" aria-hidden="true">Σ</span><strong>Os cálculos aparecem aqui</strong><span>Gere o diagnóstico depois de preencher os dados.</span></div>';
+    const currentDate = new Date();
+    $("#calculationMonth").value = String(currentDate.getMonth() + 1);
+    addCalculationYearOption(currentDate.getFullYear());
+    $("#calculationYear").value = String(currentDate.getFullYear());
+    $("#calculationLocalHolidays").value = "[]";
     $("#dimensioningResults").innerHTML = '<div class="result-empty"><span class="empty-symbol" aria-hidden="true">↗</span><strong>Dimensionamento após o diagnóstico</strong><span>Os resultados usam as metas e os horários configurados para a empresa.</span></div>';
     setMessage("participantMessage", "", "");
     setMessage("modelMessage", "", "");
     renderParticipants();
+    renderPayrollCalculations();
     const company = currentCompany();
     if (company) company.workspace = captureWorkspace();
     if (showStatus) say("Simulação limpa. Os campos estão vazios.");
@@ -2068,7 +2383,7 @@
     try {
       const workspaces = new Map(companies.map((company) => [company.id, savedWorkspace(company)]));
       const companyHeaders = ["Empresa", "CNPJ", "Atividade", "Data da virada", "Prevê 12x36?", "Compensa repousos?", "Divisor", "Autoriza jornada estendida?", "Adicional de hora extra (%)", "Empresa ativa"];
-      const operationHeaders = ["Empresa", "CNPJ", "Dias de funcionamento", "Horas de funcionamento por dia (JSON)", "Abertura", "Fechamento", "Meta padrão", "Jornada semanal referência", "Ciclo da escala (semanas)", "Fase da escala", "Regra da sugestão", "Modelo de escala", "Entrada padrão", "Saída padrão", "Intervalo padrão (min)", "Início padrão do intervalo", "Defasagem inicial (dias)", "Deslocamento semanal (dias)"];
+      const operationHeaders = ["Empresa", "CNPJ", "Dias de funcionamento", "Horas de funcionamento por dia (JSON)", "Abertura", "Fechamento", "Meta padrão", "Jornada semanal referência", "Ciclo da escala (semanas)", "Fase da escala", "Regra da sugestão", "Modelo de escala", "Entrada padrão", "Saída padrão", "Intervalo padrão (min)", "Início padrão do intervalo", "Defasagem inicial (dias)", "Deslocamento semanal (dias)", "Mês dos cálculos", "Ano dos cálculos", "Feriados locais (JSON)"];
       const employeeHeaders = ["Empresa", "CNPJ", "Matrícula", "Nome", "Cargo ou equipe", "Forma de pagamento", "Salário mensal (R$)", "Jornada semanal contratual (h)", "Dias trabalhados por semana", "Horas por dia", "Minutos por dia", "Escala atual", "Turno ininterrupto de revezamento", "Intervalo (min)", "Revezamento quinzenal de domingo", "Diploma de nível superior", "Remuneração mensal total (R$)", "Média mensal de HE e outras variáveis (R$)", "Contrato com o poder público", "Semana atual (minutos JSON)", "Horários atuais por dia (JSON)", "Semanas propostas (JSON)", "Horários propostos por semana (JSON)", "Data de admissão", "Código", "Equipe / turno", "Salário base", "Dias atuais", "Entrada atual", "Saída atual", "Intervalo atual (min)", "Início intervalo atual", "Entrada proposta", "Saída proposta", "Intervalo proposto (min)", "Início intervalo proposto"];
       const companyRows = [];
       const operationRows = [];
@@ -2091,7 +2406,9 @@
           "Fase da escala": fields.scalePhase || "42", "Regra da sugestão": fields.scalePolicy || "hours",
           "Modelo de escala": fields.scaleTemplate || "", "Entrada padrão": fields.proposalStart || "", "Saída padrão": fields.proposalEnd || "",
           "Intervalo padrão (min)": fields.proposalBreakMinutes || "", "Início padrão do intervalo": fields.proposalBreakStart || "",
-          "Defasagem inicial (dias)": fields.participantOffset || "", "Deslocamento semanal (dias)": fields.weeklyRotation || ""
+          "Defasagem inicial (dias)": fields.participantOffset || "", "Deslocamento semanal (dias)": fields.weeklyRotation || "",
+          "Mês dos cálculos": fields.calculationMonth || "", "Ano dos cálculos": fields.calculationYear || "",
+          "Feriados locais (JSON)": fields.calculationLocalHolidays || "[]"
         });
         (workspace.participants || []).forEach((person) => employeeRows.push({
           "Proposta inicializada": person.proposalInitialized ? "Sim" : "Não",
@@ -2639,6 +2956,10 @@
           fields.proposalBreakStart = workbookTime(workbookValue(row, ["Início padrão do intervalo"]));
           fields.participantOffset = workbookNumber(workbookValue(row, ["Defasagem inicial (dias)"]));
           fields.weeklyRotation = workbookNumber(workbookValue(row, ["Deslocamento semanal (dias)"])) || "1";
+          fields.calculationMonth = workbookNumber(workbookValue(row, ["Mês dos cálculos", "Mês da competência"])) || fields.calculationMonth;
+          fields.calculationYear = workbookNumber(workbookValue(row, ["Ano dos cálculos", "Ano da competência"])) || fields.calculationYear;
+          const localHolidays = workbookText(workbookValue(row, ["Feriados locais (JSON)"]));
+          if (localHolidays) fields.calculationLocalHolidays = localHolidays;
           company.workspace.operatingDays = workbookDays(workbookValue(row, ["Dias de funcionamento", "Dias da operação"]));
           const operatingHours = workbookArray(workbookValue(row, ["Horas de funcionamento por dia (JSON)"]));
           DAYS.forEach((_, day) => { fields["operatingHours" + day] = operatingHours[day] == null ? "" : String(operatingHours[day]); });
@@ -2930,7 +3251,8 @@
   function sanitizeWorkspace(source) {
     const data = source && typeof source === "object" ? source : {};
     const allowedFields = ["openingTime", "closingTime", "minimumCoverage", "referenceHours", "cycleWeeks", "scaleTeamFilter", "scalePolicy", "scalePhase",
-      "scaleTemplate", "proposalStart", "proposalEnd", "proposalBreakMinutes", "proposalBreakStart", "participantOffset", "weeklyRotation"]
+      "scaleTemplate", "proposalStart", "proposalEnd", "proposalBreakMinutes", "proposalBreakStart", "participantOffset", "weeklyRotation",
+      "calculationMonth", "calculationYear", "calculationLocalHolidays"]
       .concat(DAYS.map((_, day) => "operatingHours" + day));
     const defaults = emptyWorkspace().fields;
     const fields = {};
@@ -3029,10 +3351,13 @@
       participants = readPeople();
       if (participants.length && (!resultExists || !$("#staleMessage").hidden)) calculate();
     }
+    if (activeTab === "calculos" && hasCompany) renderPayrollCalculations();
     window.scrollTo({ top: 0, behavior: "instant" });
   }
 
   document.addEventListener("click", (event) => {
+    const removeHoliday = event.target.closest("[data-remove-holiday]");
+    if (removeHoliday) { removeLocalHoliday(removeHoliday.dataset.removeHoliday); return; }
     const scaleWeek = event.target.closest("[data-scale-week]");
     if (scaleWeek) {
       participants = readPeople();
@@ -3053,6 +3378,9 @@
     if (control.dataset.action === "suggest-scale") { suggestScale(); return; }
     if (control.dataset.action === "export-scale-xlsx") { exportScaleXlsx(); return; }
     if (control.dataset.action === "export-scale-pdf") { exportScalePdf(); return; }
+    if (control.dataset.action === "export-calculations-xlsx") { exportPayrollXlsx(); return; }
+    if (control.dataset.action === "export-calculations-pdf") { exportPayrollPdf(); return; }
+    if (control.dataset.action === "add-local-holiday") { addLocalHoliday(); return; }
     if (control.dataset.action === "clear") { clearSimulation(true); return; }
     if (control.dataset.action === "start-5x2") {
       if (!currentCompany()) {
@@ -3124,6 +3452,13 @@
 
   document.addEventListener("change", (event) => {
     const target = event.target;
+    if (target.id === "calculationMonth" || target.id === "calculationYear") {
+      $("#localHolidayDate").value = "";
+      if (currentCompany()) currentCompany().workspace = captureWorkspace();
+      setMessage("calculationMessage", "", "");
+      renderPayrollCalculations();
+      return;
+    }
     if (target.id === "scaleTeamFilter") {
       participants = readPeople();
       renderProposalEditor();
@@ -3187,6 +3522,10 @@
 
   document.addEventListener("input", (event) => {
     const target = event.target;
+    if (target.id === "localHolidayDate") {
+      $('[data-action="add-local-holiday"]').disabled = !target.value;
+      return;
+    }
     if (target.matches("[data-pdf-salary]")) {
       const row = pdfImportRows[Number(target.dataset.pdfSalary)];
       if (row) row.salary = target.value;
@@ -3216,6 +3555,7 @@
 
   window.addEventListener("pagehide", resetSession);
   window.addEventListener("pageshow", (event) => { if (event.persisted) resetSession(); });
+  initializeCalculationYears();
   initializeBrandImages();
   fillCompanyForm(null);
   renderParticipants();

@@ -681,6 +681,11 @@ main { flex: 1 0 auto; padding: 22px 0 48px; }
 }
 .active-company-picker select { width: 100%; min-height: 34px; padding: 5px 9px; border: 1px solid rgba(255,255,255,.26); border-radius: 8px; background: #181816; color: #fff; font: inherit; font-size: 10px; }
 .active-company-picker select:disabled { color: #b7b7af; opacity: 1; }
+.logout-button { display: inline-flex; min-height: 31px; align-items: center; justify-content: center; gap: 5px; padding: 5px 9px; border: 1px solid rgba(255,255,255,.22); border-radius: 8px; background: rgba(255,255,255,.035); color: #e7e7df; cursor: pointer; font-size: 9px; font-weight: 700; transition: border-color .16s ease, background-color .16s ease, color .16s ease; }
+.logout-button:hover { border-color: rgba(250,211,43,.55); background: rgba(250,211,43,.09); color: #ffe77d; }
+.logout-button:disabled { cursor: wait; opacity: .75; }
+.logout-button svg { width: 15px; height: 15px; }
+.logout-status { max-width: 170px; color: #ffc0ad; font-size: 8px; line-height: 1.35; }
 .company-card { margin-top: 20px; margin-bottom: 18px; }
 .company-card .section-head { background: linear-gradient(105deg, #fff8dc, #fff 72%); }
 .company-empty { display: flex; align-items: center; }

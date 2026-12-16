@@ -11,6 +11,7 @@
   const forgotButton = document.querySelector("#forgotPassword");
   const authCard = document.querySelector("#authCard");
   const config = window.PLANEJA_AUTH_CONFIG || {};
+  const internalPaths = new Set(["/", "/index.html", "/atual", "/atual/", "/atual/index.html"]);
   let redirecting = false;
 
   function setStatus(message, state) {
@@ -114,8 +115,9 @@
     if (!validateCredentials()) return;
 
     const loginUrl = getSameOriginUrl(config.loginEndpoint);
-    const destination = getSameOriginUrl(config.authenticatedPath);
-    if (!loginUrl || !destination || destination.pathname === "/login.html") {
+    const requestedPath = new URLSearchParams(window.location.search).get("next");
+    const destination = getSameOriginUrl(requestedPath || config.authenticatedPath);
+    if (!loginUrl || !destination || !internalPaths.has(destination.pathname)) {
       setStatus(missingAuthMessage(), "error");
       return;
     }

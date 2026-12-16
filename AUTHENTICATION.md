@@ -1,23 +1,40 @@
 # Autenticação do Planeja Escala
 
-## Estado atual
+## Conta única
 
-O repositório contém uma aplicação estática servida pelo Nginx. Não há backend, banco de usuários, provedor de identidade, rotas de sessão nem proteção de páginas. A tela visual está em `login.html`, mas não está incluída no `Dockerfile` e não autentica usuários. O formulário falha de forma fechada enquanto os endpoints de autenticação estiverem vazios em `login-config.js`.
+O backend próprio está em `server.js` e aceita uma conta por instância. O e-mail inicial é `gcont@jornada.com`; a senha chega somente pela variável secreta `AUTH_PASSWORD`. A senha não fica no repositório nem no ZIP. O servidor deriva um hash scrypt com salt aleatório na inicialização, remove a variável do ambiente do processo e compara as tentativas em tempo constante.
 
-O simulador atual mantém os dados somente em memória e os limpa ao sair ou recarregar a página. Essa lógica permanece separada da tela de login.
+Configure estas variáveis no serviço do EasyPanel antes do deploy:
 
-## Requisitos para ativar o acesso
+| Variável | Valor |
+| --- | --- |
+| `NODE_ENV` | `production` |
+| `PORT` | `8080` |
+| `AUTH_EMAIL` | `gcont@jornada.com` |
+| `AUTH_PASSWORD` | Senha inicial, cadastrada no campo secreto do EasyPanel |
+| `APP_ALLOWED_HOSTS` | `planejaescala.com,www.planejaescala.com` |
 
-1. Escolher e configurar um backend de autenticação real, com cadastro/gestão de usuários, recuperação de senha, expiração e revogação de sessões, limitação de tentativas e registros de auditoria.
-2. Publicar a API sob a mesma origem do site (por exemplo, `/api/auth/...`) e servir o site exclusivamente por HTTPS em produção.
-3. Implementar estes contratos, ou adaptar `login.js` ao contrato do provedor escolhido:
-   - `POST /api/auth/login`: recebe `{ email, password, rememberMe }`; em sucesso retorna `{ authenticated: true }` e define uma sessão em cookie `HttpOnly`, `Secure`, `SameSite=Lax` e `Path=/`. Retorna `401` genérico para credenciais inválidas e `429` quando houver limitação de tentativas.
-   - `POST /api/auth/password-reset`: recebe `{ email }` e retorna uma resposta genérica para evitar revelar se a conta existe.
-   - `POST /api/auth/logout`: revoga a sessão no servidor e expira o cookie.
-   - `GET /api/auth/session`: permite validar a sessão no servidor.
-4. Proteger `/`, `/atual`, qualquer página interna e APIs no servidor ou proxy. Uma página estática/Nginx sem middleware não consegue impedir acesso direto ao simulador.
-5. Adicionar no sistema um controle de encerramento de sessão que chame o endpoint de logout. Isso exige um ponto de acesso visível dentro da área autenticada.
-6. Configurar proteção contra CSRF/validação de `Origin`, políticas de cookies e HTTPS no backend/proxy. O token e a senha nunca devem ser guardados em `localStorage` ou `sessionStorage`.
-7. Preencher em `login-config.js` somente os caminhos públicos dos endpoints e a rota interna protegida; nenhum segredo deve ser colocado no frontend.
+O exemplo sem segredo está em `.env.example`. Não copie a senha para o código, para um arquivo `.env` versionado ou para o ZIP. A senha fornecida é curta; antes de expor o endereço publicamente, recomendo trocá-la por uma senha longa e exclusiva.
 
-O login só deve ser incluído no `Dockerfile` e disponibilizado aos clientes depois que os endpoints, o bloqueio de rotas, a recuperação de senha e o logout estiverem implantados e testados em HTTPS.
+## Sessões e proteção
+
+- `POST /api/auth/login` valida o e-mail e a senha e cria uma sessão aleatória em memória. A resposta define um cookie `HttpOnly`, `Secure` em produção, `SameSite=Lax` e `Path=/`.
+- `GET /api/auth/session` valida a sessão atual.
+- `POST /api/auth/logout` revoga a sessão e expira o cookie.
+- `POST /api/auth/password-reset` retorna indisponível enquanto um serviço de envio de e-mail não estiver configurado. O link da tela informa essa limitação; nenhum e-mail fictício é enviado.
+- As páginas `/`, `/index.html`, `/atual` e `/atual/index.html`, além de `app.js`, `styles.css` e `auth-client.js`, exigem sessão. O servidor redireciona visitantes ao login antes de servir o simulador.
+- As páginas e APIs aceitam somente a origem configurada. Em produção, o servidor recusa HTTP e espera HTTPS no proxy do EasyPanel.
+- O botão **Sair** invalida a sessão e a navegação descarrega a página, acionando a limpeza dos dados temporários já existente no simulador.
+
+As sessões ficam em memória: reiniciar ou recriar o contêiner encerra todas as sessões. Use uma réplica para este serviço; várias réplicas precisariam de um armazenamento de sessão compartilhado.
+
+## Implantação no EasyPanel
+
+O `Dockerfile` agora inicia o servidor Node na porta `8080`. No serviço App:
+
+1. Configure as variáveis acima em **Environment**, marcando `AUTH_PASSWORD` como segredo.
+2. Use a fonte ZIP/Git com `Dockerfile` na raiz e Build Path `/`.
+3. Em **Domains**, configure o domínio e destino `8080`; habilite HTTPS/Let's Encrypt. Mantenha `APP_ALLOWED_HOSTS` alinhado ao hostname publicado.
+4. Faça o deploy somente depois de salvar as variáveis. Sem `AUTH_PASSWORD` ou `APP_ALLOWED_HOSTS` em produção, o servidor encerra a inicialização.
+
+Para testar localmente, defina `AUTH_PASSWORD` como variável temporária no shell e execute `npm start`. A prévia estática com `python -m http.server` continua útil para visualizar a interface, mas não fornece login real nem protege o simulador.

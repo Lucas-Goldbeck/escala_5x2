@@ -1,5 +1,5 @@
 window.PLANEJA_AUTH_CONFIG = Object.freeze({
-  loginEndpoint: "",
+  loginEndpoint: "/api/auth/login",
   passwordResetEndpoint: "",
-  authenticatedPath: ""
+  authenticatedPath: "/"
 });

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#111111">
   <meta name="referrer" content="no-referrer">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'none'; media-src 'none'; object-src 'none'; base-uri 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; media-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'">
   <title>Simulador temporário de jornadas | GCONT</title>
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg?v=20261216-brand-mark-1">
   <link rel="stylesheet" href="styles.css?v=20261216-header-picker-1">
@@ -13,6 +13,7 @@
   <script src="assets/vendor/jspdf.umd.min.js" defer></script>
   <script src="assets/vendor/jspdf.plugin.autotable.min.js" defer></script>
   <script src="app.js?v=20261215-scale-type-27" defer></script>
+  <script src="auth-client.js?v=20261216-auth-1" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
@@ -29,6 +30,11 @@
           <select id="activeCompany" disabled aria-label="Selecionar empresa ativa"><option>Nenhuma empresa cadastrada</option></select>
         </label>
         <span class="client-tag"><span class="client-tag-dot" aria-hidden="true"></span> Simulador para clientes</span>
+        <button class="logout-button" id="logoutButton" type="button" hidden>
+          <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M8 4H4.5A1.5 1.5 0 0 0 3 5.5v9A1.5 1.5 0 0 0 4.5 16H8m4-3.5 3.5-2.5L12 7.5M15.5 10H7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>Sair</span>
+        </button>
+        <span class="logout-status" id="logoutStatus" role="status" aria-live="polite" hidden></span>
       </div>
     </div>
   </header>

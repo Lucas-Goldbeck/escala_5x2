@@ -1,6 +1,6 @@
 ﻿# GCONT · Jornadas & Escalas
 
-Simulador temporário, em português, para clientes compararem jornadas e cobertura operacional. A interface e os cálculos são HTML, CSS e JavaScript estáticos. `server.js` fornece a API própria de autenticação e protege as páginas internas; não há dependências npm de terceiros.
+Simulador temporário, em português, para clientes compararem jornadas e cobertura operacional. A interface e os cálculos são HTML, CSS e JavaScript estáticos. `server.js` fornece a API própria de autenticação e protege as páginas internas. As bibliotecas de navegador são servidas localmente; as dependências npm são usadas apenas para gerar os bundles durante o desenvolvimento.
 
 ## Executar localmente
 
@@ -49,6 +49,6 @@ A página usa preto, amarelo `#FAD32B`, branco e tons neutros. O cabeçalho exib
 
 ## Bibliotecas locais
 
-As bibliotecas de planilhas e PDF são servidas a partir de `assets/vendor`; não há carregamento de CDN durante o uso. Versões e licenças estão registradas em [THIRD_PARTY_NOTICES.md](assets/vendor/THIRD_PARTY_NOTICES.md).
+As bibliotecas de planilhas, PDF e animação são servidas a partir de `assets/vendor`; não há carregamento de CDN durante o uso. A tela de login usa Motion para animar a confirmação de acesso. Para regenerar o bundle local após atualizar dependências, execute `npm install` e `npm run build:login-motion`. Versões e licenças estão registradas em [THIRD_PARTY_NOTICES.md](assets/vendor/THIRD_PARTY_NOTICES.md).
 
 O `Dockerfile` prepara o serviço Node para o EasyPanel na porta `8080`. Configure a senha como segredo de ambiente e os domínios permitidos antes de publicar; os passos estão em [AUTHENTICATION.md](AUTHENTICATION.md).

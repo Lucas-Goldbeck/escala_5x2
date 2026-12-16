@@ -8,12 +8,23 @@
   const statusBox = document.querySelector("#formStatus");
   const submitButton = document.querySelector("#submitButton");
   const buttonLabel = submitButton.querySelector(".button-label");
-  const successOverlay = document.querySelector("#authSuccess");
+  const successDialog = document.querySelector("#authSuccess");
+  const successCard = document.querySelector("#authSuccessCard");
+  const successMark = document.querySelector("#authSuccessMark");
+  const successRing = document.querySelector("#authSuccessRing");
+  const successCheck = document.querySelector("#authSuccessCheck");
+  const successProgress = document.querySelector("#authSuccessProgress");
+  const successContinue = document.querySelector("#authSuccessContinue");
   const passwordToggle = document.querySelector("#passwordToggle");
   const forgotButton = document.querySelector("#forgotPassword");
   const config = window.PLANEJA_AUTH_CONFIG || {};
   const internalPaths = new Set(["/", "/index.html", "/atual", "/atual/", "/atual/index.html"]);
+  const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   let redirecting = false;
+  let successDestination = null;
+  let successTimer = 0;
+  let navigationStarted = false;
+  let motionAnimate = null;
 
   function setStatus(message, state) {
     statusBox.textContent = message;
@@ -87,6 +98,71 @@
     submitButton.setAttribute("aria-label", busy ? "Verificando acesso" : "Entrar");
   }
 
+  async function showSuccess(destination) {
+    successDestination = destination;
+    if (prefersReducedMotion.matches) {
+      successProgress.style.transform = "scaleX(1)";
+    } else {
+      successDialog.style.opacity = "0";
+      successCard.style.opacity = "0";
+      successCard.style.transform = "translateY(18px) scale(.94)";
+      successMark.style.transform = "scale(.72)";
+      successRing.style.opacity = "0";
+      successRing.style.transform = "scale(.75)";
+      successProgress.style.transform = "scaleX(0)";
+    }
+
+    try { successDialog.showModal(); }
+    catch (_) {
+      window.location.assign(destination.href);
+      return;
+    }
+    successContinue.focus({ preventScroll: true });
+
+    if (!prefersReducedMotion.matches) {
+      try {
+        const motion = await import("./assets/vendor/motion-login.js?v=20261216-motion-1");
+        if (!successDialog.open || navigationStarted) return;
+        motionAnimate = motion.animate;
+        motionAnimate(successDialog, { opacity: [0, 1] }, { duration: .24, ease: "easeOut" });
+        motionAnimate(successCard, { opacity: [0, 1], y: [18, 0], scale: [.94, 1] }, { type: "spring", stiffness: 320, damping: 26 });
+        motionAnimate(successMark, { scale: [.72, 1.08, 1], rotate: [-8, 0] }, { type: "spring", stiffness: 420, damping: 22 });
+        motionAnimate(successRing, { opacity: [0, .52, 0], scale: [.75, 1.32] }, { duration: .82, ease: "easeOut" });
+        motionAnimate(successCheck, { pathLength: [0, 1] }, { duration: .46, delay: .12, ease: "easeOut" });
+        motionAnimate(successProgress, { scaleX: [0, 1] }, { duration: 1.75, ease: "linear" });
+      } catch (_) {
+        successDialog.style.opacity = "1";
+        successCard.style.opacity = "1";
+        successCard.style.transform = "none";
+        successMark.style.transform = "none";
+        successRing.style.opacity = ".2";
+        successRing.style.transform = "none";
+        successProgress.style.transform = "scaleX(1)";
+      }
+    }
+
+    if (successDialog.open) {
+      successTimer = window.setTimeout(() => {
+        void continueToSystem(destination);
+      }, prefersReducedMotion.matches ? 600 : 1850);
+    }
+  }
+
+  async function continueToSystem(destination) {
+    if (navigationStarted) return;
+    navigationStarted = true;
+    window.clearTimeout(successTimer);
+    try {
+      if (successDialog.open && motionAnimate && !prefersReducedMotion.matches) {
+        const exitCard = motionAnimate(successCard, { opacity: [1, 0], y: [0, 8], scale: [1, .98] }, { duration: .18, ease: "easeIn" });
+        const exitDialog = motionAnimate(successDialog, { opacity: [1, 0] }, { duration: .18, ease: "easeIn" });
+        await Promise.all([exitCard.finished, exitDialog.finished]);
+      }
+    } catch (_) {}
+    if (successDialog.open) successDialog.close();
+    window.location.assign(destination.href);
+  }
+
   function missingAuthMessage() {
     return "A autenticação ainda não está configurada neste ambiente. Nenhum dado foi enviado. Conecte um backend seguro antes de liberar o acesso.";
   }
@@ -147,8 +223,7 @@
         setStatus("O serviço de autenticação não confirmou a sessão.", "error");
       } else {
         redirecting = true;
-        successOverlay.hidden = false;
-        window.setTimeout(() => window.location.assign(destination.href), 1100);
+        void showSuccess(destination);
       }
     } catch (error) {
       setStatus(error && error.name === "AbortError"
@@ -157,6 +232,14 @@
     } finally {
       if (!redirecting) setBusy(false);
     }
+  });
+
+  successContinue.addEventListener("click", () => {
+    if (successDestination) void continueToSystem(successDestination);
+  });
+  successDialog.addEventListener("cancel", (event) => {
+    event.preventDefault();
+    if (successDestination) void continueToSystem(successDestination);
   });
 
   passwordToggle.addEventListener("click", () => {

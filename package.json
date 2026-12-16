@@ -4,9 +4,17 @@
   "private": true,
   "type": "commonjs",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "build:login-motion": "esbuild login-motion-entry.js --bundle --format=esm --minify --outfile=assets/vendor/motion-login.js"
   },
   "engines": {
     "node": ">=24"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "motion": "^15.0.3"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true
   }
 }

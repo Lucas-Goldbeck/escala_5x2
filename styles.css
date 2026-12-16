@@ -783,6 +783,19 @@ main { flex: 1 0 auto; padding: 22px 0 48px; }
   .document-actions .button { flex-basis: 100%; }
 }
 
+@media (max-width: 420px) {
+  .header-inner { gap: 6px; }
+  .brand-full-slot { width: min(150px, 44vw); min-width: 0; min-height: 42px; }
+  .brand-full { width: 100%; max-height: 42px; }
+  .header-tools { min-width: 0; gap: 3px; }
+  .active-company-picker { min-width: 100px; max-width: 124px; font-size: 8px; }
+  .active-company-picker select { min-height: 27px; padding: 4px 6px; font-size: 8px; }
+  .client-tag { max-width: 118px; padding: 5px 7px; font-size: 7px; }
+  .logout-button { min-height: 24px; padding: 3px 7px; font-size: 8px; }
+  .logout-button svg { width: 13px; height: 13px; }
+  .logout-status { max-width: 118px; }
+}
+
 /* Navegação em abas alinhada ao fluxo do sistema de referência. */
 [data-screen-panel][hidden] { display: none !important; }
 .flow-nav {

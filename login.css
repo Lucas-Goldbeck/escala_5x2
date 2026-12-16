@@ -68,27 +68,6 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid 
   background: linear-gradient(138deg, #151512 5%, #171714 70%, #141411);
   content: "";
 }
-.presentation-glow {
-  position: absolute;
-  z-index: -1;
-  inset: 0;
-  pointer-events: none;
-}
-.presentation-glow::before,
-.presentation-glow::after {
-  position: absolute;
-  width: min(38%, 400px);
-  height: 26%;
-  content: "";
-  opacity: .7;
-  background: repeating-radial-gradient(ellipse 230px 210px at 100% 0%, transparent 0 43px, rgba(157,125,16,.24) 43.5px 44.5px, transparent 45px 53px);
-}
-.presentation-glow::before { top: 0; right: 0; }
-.presentation-glow::after {
-  bottom: 0;
-  left: 0;
-  transform: rotate(180deg);
-}
 .presentation-content { position: relative; width: min(100%, 560px); margin-inline: auto; animation: rise-in .72s cubic-bezier(.2,.75,.25,1) both; }
 .gcont-brand { display: inline-flex; width: 186px; margin-bottom: clamp(28px, 4vw, 43px); }
 .gcont-brand img { display: block; width: 100%; height: auto; }

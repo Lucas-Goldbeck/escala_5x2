@@ -676,6 +676,9 @@ main { flex: 1 0 auto; padding: 22px 0 48px; }
 /* Company-first workflow */
 .header-tools { display: flex; align-items: center; gap: 14px; }
 .active-company-picker { display: grid; gap: 2px; min-width: 190px; color: #fff; font-size: 9px; font-weight: 750; }
+@media (min-width: 421px) {
+  .active-company-picker { transform: translateY(-8px); }
+}
 .active-company-picker select { width: 100%; min-height: 34px; padding: 5px 9px; border: 1px solid rgba(255,255,255,.26); border-radius: 8px; background: #181816; color: #fff; font: inherit; font-size: 10px; }
 .active-company-picker select:disabled { color: #b7b7af; opacity: 1; }
 .company-card { margin-top: 20px; margin-bottom: 18px; }

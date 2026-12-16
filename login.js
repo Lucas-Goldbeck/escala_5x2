@@ -7,9 +7,10 @@
   const rememberField = document.querySelector("#rememberMe");
   const statusBox = document.querySelector("#formStatus");
   const submitButton = document.querySelector("#submitButton");
+  const buttonLabel = submitButton.querySelector(".button-label");
+  const successOverlay = document.querySelector("#authSuccess");
   const passwordToggle = document.querySelector("#passwordToggle");
   const forgotButton = document.querySelector("#forgotPassword");
-  const authCard = document.querySelector("#authCard");
   const config = window.PLANEJA_AUTH_CONFIG || {};
   const internalPaths = new Set(["/", "/index.html", "/atual", "/atual/", "/atual/index.html"]);
   let redirecting = false;
@@ -82,6 +83,7 @@
     form.setAttribute("aria-busy", String(busy));
     submitButton.disabled = busy;
     submitButton.classList.toggle("is-loading", busy);
+    buttonLabel.textContent = busy ? "Entrando…" : "Entrar";
     submitButton.setAttribute("aria-label", busy ? "Verificando acesso" : "Entrar");
   }
 
@@ -145,9 +147,8 @@
         setStatus("O serviço de autenticação não confirmou a sessão.", "error");
       } else {
         redirecting = true;
-        setStatus("Acesso confirmado. Abrindo o sistema…", "success");
-        authCard.classList.add("is-exiting");
-        window.setTimeout(() => window.location.assign(destination.href), 260);
+        successOverlay.hidden = false;
+        window.setTimeout(() => window.location.assign(destination.href), 1100);
       }
     } catch (error) {
       setStatus(error && error.name === "AbortError"

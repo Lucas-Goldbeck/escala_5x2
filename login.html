@@ -8,9 +8,9 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; form-action 'self'; object-src 'none'; base-uri 'none'">
   <title>Entrar | Planeja Escala</title>
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg?v=20261216-brand-mark-1">
-  <link rel="stylesheet" href="login.css?v=20261216-login-7">
+  <link rel="stylesheet" href="login.css?v=20261216-login-8">
   <script src="login-config.js?v=20261216-login-1" defer></script>
-  <script src="login.js?v=20261216-login-1" defer></script>
+  <script src="login.js?v=20261216-login-2" defer></script>
 </head>
 <body>
   <main class="login-layout">
@@ -124,5 +124,14 @@
       </div>
     </section>
   </main>
+  <div class="auth-success-overlay" id="authSuccess" role="status" aria-live="assertive" aria-atomic="true" hidden>
+    <section class="auth-success-card" aria-labelledby="authSuccessTitle">
+      <span class="auth-success-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none"><path d="m5 12.5 4.4 4.3L19 7.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </span>
+      <h2 id="authSuccessTitle">Acesso liberado</h2>
+      <p>Login confirmado. Abrindo o Planeja Escala…</p>
+    </section>
+  </div>
 </body>
 </html>

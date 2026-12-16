@@ -1,10 +1,10 @@
 ﻿# GCONT · Jornadas & Escalas
 
-Simulador temporário, em português, para clientes compararem jornadas e cobertura operacional. A página é uma aplicação estática em HTML, CSS e JavaScript, sem dependências de build nem integração de servidor para os cálculos.
+Simulador temporário, em português, para clientes compararem jornadas e cobertura operacional. A interface e os cálculos são HTML, CSS e JavaScript estáticos. `server.js` fornece a API própria de autenticação e protege as páginas internas; não há dependências npm de terceiros.
 
 ## Executar localmente
 
-Com Python instalado, na pasta do projeto:
+Para visualizar a interface sem iniciar a API, com Python instalado na pasta do projeto:
 
 ```powershell
 python -m http.server 8080
@@ -13,9 +13,11 @@ python -m http.server 8080
 Abra `http://localhost:8080`.
 O atalho `http://localhost:8080/atual` abre a seção **Escala atual**.
 
+Essa prévia estática não autentica usuários nem protege as páginas. Para executar a aplicação com autenticação, configure `AUTH_PASSWORD` no ambiente e inicie `node server.js` (ou `npm start`). Em produção, configure também `NODE_ENV`, `PORT` e `APP_ALLOWED_HOSTS` conforme [AUTHENTICATION.md](AUTHENTICATION.md).
+
 ## Privacidade da sessão
 
-Empresas, CNPJ, nomes, jornadas e salários ficam em memória enquanto a página está aberta. A aplicação não usa banco de dados, cookies, `localStorage`, `sessionStorage` ou `IndexedDB`, não envia os campos e não implementa analytics ou telemetria. A política CSP bloqueia conexões de rede iniciadas pelo JavaScript (`connect-src 'none'`). Atualizar, fechar ou sair da página apaga os dados da sessão.
+Empresas, CNPJ, nomes, jornadas e salários ficam em memória no navegador e não são enviados nem persistidos. O simulador não usa `localStorage`, `sessionStorage` ou `IndexedDB`, e não implementa analytics ou telemetria. A autenticação é separada: envia e-mail e senha à API da mesma origem, usa cookie de sessão `HttpOnly` e não grava credenciais no navegador. Em produção, o acesso exige HTTPS. Atualizar, fechar, sair da página ou encerrar sessão apaga os dados temporários do simulador.
 
 Os botões de exportação geram arquivos locais somente após ação do usuário. Excel, CSV, PDF e JSON podem conter dados empresariais e pessoais; guarde os arquivos com cuidado. O arquivo Excel inclui abas para empresas, operação e empregados e pode ser importado novamente. Um arquivo JSON também pode restaurar uma sessão. **Limpar simulação** apaga os empregados, horários e resultados da empresa ativa, mantendo o cadastro das empresas até o fim da sessão.
 
@@ -49,4 +51,4 @@ A página usa preto, amarelo `#FAD32B`, branco e tons neutros. O cabeçalho exib
 
 As bibliotecas de planilhas e PDF são servidas a partir de `assets/vendor`; não há carregamento de CDN durante o uso. Versões e licenças estão registradas em [THIRD_PARTY_NOTICES.md](assets/vendor/THIRD_PARTY_NOTICES.md).
 
-A publicação em endereço de clientes e a configuração de hospedagem não fazem parte deste repositório.
+O `Dockerfile` prepara o serviço Node para o EasyPanel na porta `8080`. Configure a senha como segredo de ambiente e os domínios permitidos antes de publicar; os passos estão em [AUTHENTICATION.md](AUTHENTICATION.md).
